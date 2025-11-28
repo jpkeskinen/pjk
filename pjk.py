@@ -6,6 +6,7 @@
 # 11/2025
 
 import xarray as xr
+from tqdm import tqdm
 
 def Q(ds):
     '''Laskee Palm-kentästä Q-kriteerin.'''
@@ -28,15 +29,24 @@ def topo3d(dspids, dsdata, tinimi=None):
     '''Luo topografiamaskin netCDF-muodossa PIDS_STATIC-tiedoston ja
     annetun 3D-DATA-tiedoston pohjalta.
 
+    HUOM! Tämä tulee käännettynä. Akseleita pitää vielä säätää. Tämän
+    lisäksi muuttuja jää nimemättä.
+    
     Args:
         dpidss: xarray Dataset, joka sisältää PIDS_STATIC-tiedoston datan.
         dsdata: xarray Dataset, joka sisältää 3D-DATA-tiedoston datan.
         tinimi: Topografiatiedoston nimi. Tallennetaan, jos määritetty.
-    '''
 
+    Returns:
+        topo: xarray DataArray, joka sisältää topografiamaskin.
+
+    '''
+    
+    # Interpoloidaan vaaktaso
     th = (dspids['zt'] - dspids['zt'].min()).interp(
         x=dsdata.x,y=dsdata.y,method='nearest',kwargs={'fill_value':'extrapolate'})
 
+    # Lasketaan tarvittavan pystyakselin korkeus
     tz = dsdata.zu_3d[dsdata.zu_3d<(dspids['zt'].max()-dspids['zt'].min())]
     
     topo =(th < tz).astype('float32')
@@ -46,4 +56,37 @@ def topo3d(dspids, dsdata, tinimi=None):
     
     return topo
     
+def lad3d(dspids, dsdata, ladnimi=None):
+    '''Luo LAD-maskin netCDF-muodossa PIDS_STATIC-tiedoston ja
+    annetun 3D-DATA-tiedoston pohjalta.
+
+    Args:
+        dpidss: xarray Dataset, joka sisältää PIDS_STATIC-tiedoston datan.
+        dsdata: xarray Dataset, joka sisältää 3D-DATA-tiedoston datan.
+        ladnimi: LAD-tiedoston nimi. Tallennetaan, jos määritetty.
+
+    Returns:
+        lad: xarray DataArray, joka sisältää LAD-maskin.
+    '''
+
+    # Lasketaan maastonkorkeus suhteessa alimpaan kohtaan.
+    mk = dspids['zt'] - dspids['zt'].min()
     
+    # Luodaan korkeampi pystyakseli
+    tz = dsdata.zu_3d[ dsdata.zu_3d
+                       < (mk.max()+dspids['zlad'].max())]
+    
+    # Interpoloidaan uuteen koordinaatistoon
+    lad = dspids['lad'].interp(
+        x=dsdata.x,y=dsdata.y,zlad=tz,method='nearest',kwargs={'fill_value':0.0}
+    ).drop_vars('zlad')
+
+    for i in tqdm(range(len(lad.x))):
+        for j in range(len(lad.y)):
+            lad[:,j,i] = lad[:,j,i].shift(zu_3d= int(abs(lad.zu_3d-mk[i,j]).argmin()),
+                                          fill_value=0.0)
+
+    if ladnimi is not None:
+        lad.to_netcdf(ladnimi)
+    
+    return lad    
