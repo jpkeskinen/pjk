@@ -90,3 +90,32 @@ def lad3d(dspids, dsdata, ladnimi=None):
         lad.to_netcdf(ladnimi)
     
     return lad    
+
+def zi(dspr,aika=-1):
+    '''Laskee Palmin profiilidatasta inversiokorkeuden ja sen
+    indeksin.'''
+    zii = ds['wtheta'].isel(time=aika).argmin().data
+    return dspr.zwtheta[zii].data, zii
+
+def wt(dspr,aika=-1,zii=None):
+    '''Laskee Palmin profiilidatasta w_*:n eli konvektiivisen
+    nopesskaalan eli Deardorffin nopesskaalan.'''
+
+    if zii is None:
+        zi, zii = zi(dspr,aika=aika)
+    else:
+        zi = zi(dspr,aika=aika)[0]
+
+    return np.cbrt(zi*dspr['wtheta'].isel(
+        {'time':aika,'zwtheta':zii}).data*9.81/dspr['theta'].isel(
+            time=aika,ztheta=zii).data)
+
+def ut(dspr,aika=-1,zii=None):
+    '''Laskee Palmin profiilidatasta u_*:n eli kitkanopeuden.'''
+
+    if zii is None:
+        zi, zii = zi(dspr,aika=aika)
+    else:
+        zi = zi(dspr,aika=aika)[0]
+
+    return np.sqrt(-dspr['wu'].isel({time:aika,'zwtheta':zii}).data)
