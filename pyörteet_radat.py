@@ -167,6 +167,8 @@ if __name__ == '__main__':
                         help='Q-kriteerin kynnysarvo (oletus: 0.5)')
     parser.add_argument('--Qk', type=int, default=100,
                         help='Pyörteen minimikoko hilapisteinä (oletus: 100)')
+    parser.add_argument('--pyörre', type=int, default=10,
+                        help='Seurattavan pyörteen kokojärjestysnumero, 1=suurin (oletus: 10)')
     parser.add_argument('--debug', action='store_true',
                         help='Tallenna välivaiheet tiedostoihin P0.nc–P3.nc')
     args = parser.parse_args()
@@ -174,6 +176,11 @@ if __name__ == '__main__':
     Qa = args.Qa
     Qk = args.Qk
     debug = args.debug
+    pyörre_sija = args.pyörre
+
+    if pyörre_sija < 1:
+        print('Virhe: --pyörre täytyy olla vähintään 1.')
+        sys.exit(1)
 
     with xr.open_dataset(args.tiedosto, decode_timedelta=False, chunks={'time':1}) as dss:
         tarkista_syötetiedosto(dss)
@@ -183,15 +190,19 @@ if __name__ == '__main__':
         
         print('Aika-askel: ', ds.time.isel(time=-1).data - ds.time.isel(time=-2).data)
         
-        # Valitaan toiseksi suurin pyörre viimeisestä ajanhetkestä.
+        # Valitaan seurattava pyörre viimeisestä ajanhetkestä.
         QD = Q(ds.isel(time=-1)).drop_vars(['xu','yv','zw_3d'])
         Pnk, _ = label(xr.where(QD>Qa,1,0))
         Pn, Pl = harvennus(Pnk, Qk)
-        pi = -1
-        pilkm = np.zeros(Pl)        
+        if pyörre_sija > Pl:
+            print(f'Virhe: --pyörre={pyörre_sija}, mutta löytyi vain {Pl} pyörrettä '
+                  f'(Qa={Qa}, Qk={Qk}).')
+            sys.exit(1)
+        pilkm = np.zeros(Pl)
         for i in range(1,Pl+1):
             pilkm[i-1] = np.count_nonzero(Pn==i)
-        pi = np.argmax(pilkm==np.sort(pilkm)[-10])+1
+        pi = np.argmax(pilkm==np.sort(pilkm)[-pyörre_sija])+1
+        print(f'Valittu pyörre: kokosija {pyörre_sija}/{Pl}, koko {int(pilkm[pi-1])} hilapistettä.')
         if debug:
             xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).to_netcdf('P0.nc')
         Pn[Pn!=pi] = 0
