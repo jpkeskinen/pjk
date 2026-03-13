@@ -188,7 +188,7 @@ if __name__ == '__main__':
         # Lasketaan interpoloitu versio myöhemmän laskennan nopeuttamiseksi.
         dsi = dss.interp(xu=ds.x,yv=ds.y,zw_3d=ds.zu_3d).compute()
         
-        print('Aika-askel: ', ds.time.isel(time=-1).data - ds.time.isel(time=-2).data)
+        print(f'Aika-askel: {ds.time.isel(time=-1).data - ds.time.isel(time=-2).data:.1f} s')
         
         # Valitaan seurattava pyörre viimeisestä ajanhetkestä.
         QD = Q(ds.isel(time=-1)).drop_vars(['xu','yv','zw_3d'])
