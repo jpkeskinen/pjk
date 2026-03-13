@@ -163,13 +163,13 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(
         description='Tunnistaa pyörteet Q-kriteerin avulla ja seuraa niiden ratoja ajassa taaksepäin.')
     parser.add_argument('tiedosto', help='PALM-tulostiedosto (NetCDF)')
-    parser.add_argument('--Qa', type=float, default=0.5,
+    parser.add_argument('-q', '--Qa', type=float, default=0.5,
                         help='Q-kriteerin kynnysarvo (oletus: 0.5)')
-    parser.add_argument('--Qk', type=int, default=100,
+    parser.add_argument('-k', '--Qk', type=int, default=100,
                         help='Pyörteen minimikoko hilapisteinä (oletus: 100)')
-    parser.add_argument('--pyörre', type=int, default=10,
+    parser.add_argument('-p', '--pyörre', type=int, default=10,
                         help='Seurattavan pyörteen kokojärjestysnumero, 1=suurin (oletus: 10)')
-    parser.add_argument('--debug', action='store_true',
+    parser.add_argument('-d', '--debug', action='store_true',
                         help='Tallenna välivaiheet tiedostoihin P0.nc–P3.nc')
     args = parser.parse_args()
 
