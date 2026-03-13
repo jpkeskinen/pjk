@@ -6,11 +6,47 @@
 # Jukka-Pekka Keskinen
 # 2026
 
+import argparse
+import sys
 import xarray as xr
 import numpy as np
 from scipy.ndimage import label
 from pjk import Q
 from tqdm import tqdm
+
+# Pakolliset muuttujat ja koordinaatit Q-kriteerin laskentaan
+PAKOLLISET_MUUTTUJAT = ['u', 'v', 'w']
+PAKOLLISET_KOORDINAATIT = ['x', 'y', 'zu_3d', 'xu', 'yv', 'zw_3d', 'time']
+
+def tarkista_syötetiedosto(ds):
+    '''Tarkistaa, että syötetiedosto sisältää tarvittavat muuttujat ja koordinaatit.
+
+    Args:
+        ds: xarray Dataset, joka sisältää tarkistettavan datan.
+
+    Raises:
+        SystemExit: Jos pakolliset muuttujat tai koordinaatit puuttuvat.
+    '''
+    puuttuvat_muuttujat = [m for m in PAKOLLISET_MUUTTUJAT if m not in ds]
+    puuttuvat_koordinaatit = [k for k in PAKOLLISET_KOORDINAATIT if k not in ds.coords]
+
+    virheet = []
+    if puuttuvat_muuttujat:
+        virheet.append(f'Puuttuvat muuttujat: {", ".join(puuttuvat_muuttujat)}')
+    if puuttuvat_koordinaatit:
+        virheet.append(f'Puuttuvat koordinaatit: {", ".join(puuttuvat_koordinaatit)}')
+
+    if virheet:
+        print('Virhe: Syötetiedosto ei sisällä kaikkia tarvittavia kenttiä.')
+        for v in virheet:
+            print(f'  {v}')
+        print(f'Pakolliset muuttujat: {", ".join(PAKOLLISET_MUUTTUJAT)}')
+        print(f'Pakolliset koordinaatit: {", ".join(PAKOLLISET_KOORDINAATIT)}')
+        sys.exit(1)
+
+    if ds.time.size < 2:
+        print('Virhe: Syötetiedostossa täytyy olla vähintään kaksi aika-askelta.')
+        sys.exit(1)
 
 def harvennus(la, harvennus_koko):
     '''Harventaa merkittyjä pyörteitä. Harvennus_koko määrittää, kuinka
@@ -124,11 +160,23 @@ def etsi_edellinen(ds_interpoloitu, ds_palm, ds_pyörre, i_pyörre,aika,debug=Fa
     
 if __name__ == '__main__':
 
-    Qa = 0.5
-    Qk = 100
-    debug = False
-    
-    with xr.open_dataset('D_N02_pieni.nc',decode_timedelta=False,chunks={'time':1}) as dss:
+    parser = argparse.ArgumentParser(
+        description='Tunnistaa pyörteet Q-kriteerin avulla ja seuraa niiden ratoja ajassa taaksepäin.')
+    parser.add_argument('tiedosto', help='PALM-tulostiedosto (NetCDF)')
+    parser.add_argument('--Qa', type=float, default=0.5,
+                        help='Q-kriteerin kynnysarvo (oletus: 0.5)')
+    parser.add_argument('--Qk', type=int, default=100,
+                        help='Pyörteen minimikoko hilapisteinä (oletus: 100)')
+    parser.add_argument('--debug', action='store_true',
+                        help='Tallenna välivaiheet tiedostoihin P0.nc–P3.nc')
+    args = parser.parse_args()
+
+    Qa = args.Qa
+    Qk = args.Qk
+    debug = args.debug
+
+    with xr.open_dataset(args.tiedosto, decode_timedelta=False, chunks={'time':1}) as dss:
+        tarkista_syötetiedosto(dss)
         ds = dss.compute()
         # Lasketaan interpoloitu versio myöhemmän laskennan nopeuttamiseksi.
         dsi = dss.interp(xu=ds.x,yv=ds.y,zw_3d=ds.zu_3d).compute()
