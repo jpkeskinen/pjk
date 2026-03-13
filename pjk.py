@@ -94,7 +94,7 @@ def lad3d(dspids, dsdata, ladnimi=None):
 def zi(dspr,aika=-1):
     '''Laskee Palmin profiilidatasta inversiokorkeuden ja sen
     indeksin.'''
-    zii = ds['wtheta'].isel(time=aika).argmin().data
+    zii = dspr['wtheta'].isel(time=aika).argmin().data
     return dspr.zwtheta[zii].data, zii
 
 def wt(dspr,aika=-1,zii=None):
@@ -118,7 +118,7 @@ def ut(dspr,aika=-1,zii=None):
     else:
         zi = zi(dspr,aika=aika)[0]
 
-    return np.sqrt(-dspr['wu'].isel({time:aika,'zwtheta':zii}).data)
+    return np.sqrt(-dspr['wu'].isel({'time':aika,'zwtheta':zii}).data)
 
 def Retr(ds):
     '''Laskee Palm-kentästä Reynoldsin jännitystermien
