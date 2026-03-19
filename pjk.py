@@ -239,16 +239,18 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
     """Tunnistaa pyörteet Q-kriteerin avulla ja seuraa niiden ratoja ajassa taaksepäin."""
     import sys, xarray as xr, numpy as np
     from scipy.ndimage import label
+    from dask.diagnostics import ProgressBar
     import pyörteet_radat as pr
 
     with xr.open_dataset(tiedosto, decode_timedelta=False, chunks={'time': 1}) as dss:
         pr.tarkista_syötetiedosto(dss)
-        ds  = dss
-        dsi = dss.interp(xu=dss.x, yv=dss.y, zw_3d=dss.zu_3d)
+        ds = dss
 
         print(f'Aika-askel: {ds.time.isel(time=-1).data - ds.time.isel(time=-2).data:.1f} s')
 
-        QD = Q(ds.isel(time=-1).compute()).drop_vars(['xu', 'yv', 'zw_3d'])
+        with ProgressBar(dt=1.0):
+            ds_init = ds.isel(time=-1).compute()
+        QD = Q(ds_init).drop_vars(['xu', 'yv', 'zw_3d'])
         Pnk, _ = label(xr.where(QD > Qa, 1, 0))
         Pn, Pl = pr.harvennus(Pnk, Qk)
         pilkm = np.zeros(Pl)
@@ -275,8 +277,8 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
                 Pxr_uusi = Pxr.copy()
                 print(f'Seurataan pyörrettä {rank_idx}/{len(alue_pyörteet)} '
                       f'(koko {int(pilkm[pi-1])} hilapistettä).')
-                while j < dsi.time.size and jatkuu:
-                    Pxr_uusi = pr.etsi_edellinen(dsi, ds, Pxr_uusi, rank_idx, -j,
+                while j < ds.time.size and jatkuu:
+                    Pxr_uusi = pr.etsi_edellinen(ds, Pxr_uusi, rank_idx, -j,
                                                  Q_koko=int(Qk / 5), debug=debug)
                     if Pxr_uusi is None:
                         jatkuu = False
@@ -314,9 +316,9 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
             jatkuu = True
             Pxr_uusi = Pxr.copy()
             print('Etsitään pyörteitä.')
-            while j < dsi.time.size and jatkuu:
+            while j < ds.time.size and jatkuu:
                 Pxr_uusi = pr.etsi_edellinen(
-                    dsi, ds, Pxr_uusi, pi, -j, Q_koko=int(Qk / 5), debug=debug)
+                    ds, Pxr_uusi, pi, -j, Q_koko=int(Qk / 5), debug=debug)
                 if Pxr_uusi is None:
                     jatkuu = False
                 else:

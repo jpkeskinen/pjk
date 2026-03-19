@@ -12,6 +12,7 @@ import numpy as np
 from scipy.ndimage import label
 from pjk import Q
 from tqdm import tqdm
+from dask.diagnostics import ProgressBar
 
 # Pakolliset muuttujat ja koordinaatit Q-kriteerin laskentaan
 PAKOLLISET_MUUTTUJAT = ['u', 'v', 'w']
@@ -124,11 +125,11 @@ def etsi_alueen_pyörteet(Pn, QD, alue, pilkm, Qk):
     return qualifying
 
 
-def etsi_edellinen(ds_interpoloitu, ds_palm, ds_pyörre, i_pyörre,aika,debug=False,Qa=0.5,Q_koko=100):
+def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_koko=100):
     '''Etsii edeltävästä aika-askeleesta vastaavaan pyörteen.
 
     Args:
-        ds_interpoloitu: xarray Dataset, joka sisältää Palm-tiedot interpoloituna koppien keskipisteisiin.
+        ds_palm: xarray Dataset, alkuperäinen Palm-tiedosto (häkkilevyt).
         ds_pyörre: xarray DataArray, joka sisältää indeksoidut pyörteet.
         i_pyörre: int, pyörteen indeksi, jota seurataan.
         aika: int, aika-askeleen indeksi, josta etsitään edeltävää pyörrettä.
@@ -146,9 +147,16 @@ def etsi_edellinen(ds_interpoloitu, ds_palm, ds_pyörre, i_pyörre,aika,debug=Fa
     y_max = float(ds_pyörre.y.where(mask.any(('x', 'zu_3d'))).max(skipna=True))
     z_min = float(ds_pyörre.zu_3d.where(mask.any(('x', 'y'))).min(skipna=True))
     z_max = float(ds_pyörre.zu_3d.where(mask.any(('x', 'y'))).max(skipna=True))
-    dsi_sub = ds_interpoloitu.isel(time=aika).sel(
-        x=slice(x_min, x_max), y=slice(y_min, y_max), zu_3d=slice(z_min, z_max)
+    ds_sub_stag = ds_palm.isel(time=aika).sel(
+        x=slice(x_min, x_max), xu=slice(x_min, x_max),
+        y=slice(y_min, y_max), yv=slice(y_min, y_max),
+        zu_3d=slice(z_min, z_max), zw_3d=slice(z_min, z_max)
     ).compute()
+    dsi_sub = xr.Dataset({v: ds_sub_stag[v].reset_coords(drop=True) for v in ['u', 'v', 'w']}).interp(
+        xu=xr.DataArray(ds_sub_stag.x.values, dims='x'),
+        yv=xr.DataArray(ds_sub_stag.y.values, dims='y'),
+        zw_3d=xr.DataArray(ds_sub_stag.zu_3d.values, dims='zu_3d')
+    )
     ds_pyörre_sub = ds_pyörre.squeeze().sel(
         x=slice(x_min, x_max), y=slice(y_min, y_max), zu_3d=slice(z_min, z_max)
     )
@@ -165,11 +173,12 @@ def etsi_edellinen(ds_interpoloitu, ds_palm, ds_pyörre, i_pyörre,aika,debug=Fa
     del vk0
   
     # Katsotaan minne edeltävän aika-askeleen pyörteet päätyvät
-    ds_alue = ds_palm.isel(time=(aika-1)).sel(
-        x=slice(xmi1[0]-xd[0],xma1[0]+xd[0]),xu=slice(xmi1[0]-xd[0],xma1[0]+xd[0]),
-        y=slice(xmi1[1]-xd[1],xma1[1]+xd[1]),yv=slice(xmi1[1]-xd[1],xma1[1]+xd[1]),
-        zu_3d=slice(xmi1[2]-xd[2],xma1[2]+xd[2]),zw_3d=slice(xmi1[2]-xd[2],xma1[2]+xd[2])
-    ).compute()
+    with ProgressBar(dt=1.0):
+        ds_alue = ds_palm.isel(time=(aika-1)).sel(
+            x=slice(xmi1[0]-xd[0],xma1[0]+xd[0]),xu=slice(xmi1[0]-xd[0],xma1[0]+xd[0]),
+            y=slice(xmi1[1]-xd[1],xma1[1]+xd[1]),yv=slice(xmi1[1]-xd[1],xma1[1]+xd[1]),
+            zu_3d=slice(xmi1[2]-xd[2],xma1[2]+xd[2]),zw_3d=slice(xmi1[2]-xd[2],xma1[2]+xd[2])
+        ).compute()
     for dim in ('x', 'xu', 'y', 'yv', 'zu_3d', 'zw_3d'):
         if ds_alue.sizes.get(dim, 0) < 2:
             print('Pyörre on saavuttanut toimialueen reunan, seuranta pysähtyy.')
@@ -182,10 +191,11 @@ def etsi_edellinen(ds_interpoloitu, ds_palm, ds_pyörre, i_pyörre,aika,debug=Fa
         ds_pyörre2.to_netcdf('P2.nc')
     etmin = 10.0
     i_pyörre2 = np.nan
-    ds_interpoloitup = ds_interpoloitu.isel(time=(aika-1)).sel(
-        x=slice(xmi1[0]-xd[0],xma1[0]+xd[0]),y=slice(xmi1[1]-xd[1],xma1[1]+xd[1]),
-        zu_3d=slice(xmi1[2]-xd[2],xma1[2]+xd[2])
-    ).compute()
+    ds_interpoloitup = xr.Dataset({v: ds_alue[v].reset_coords(drop=True) for v in ['u', 'v', 'w']}).interp(
+        xu=xr.DataArray(ds_alue.x.values, dims='x'),
+        yv=xr.DataArray(ds_alue.y.values, dims='y'),
+        zw_3d=xr.DataArray(ds_alue.zu_3d.values, dims='zu_3d')
+    )
     for i in tqdm(range(1,Pl+1), desc=f'Aika-askel {aika-1}'):
         xk0, xma0, xmi0, vk0 = sijainti_ja_nopeus(ds_interpoloitup, ds_pyörre2, i)
         # Puolivälisijainti eteen päin
