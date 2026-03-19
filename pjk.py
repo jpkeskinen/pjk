@@ -3,7 +3,7 @@
 # Kirjasto Palm-tulosten jälkikäsittelyä varten.
 
 # Jukka-Pekka Keskinen
-# 11/2025
+# 2025–2026
 
 import click
 import numpy as np
@@ -200,8 +200,8 @@ def topo3d_komento(pids_tiedosto, data_tiedosto, nest, tinimi):
     """Luo topografiamaskin PIDS_STATIC- ja 3D-DATA-tiedostojen pohjalta."""
     import xarray as xr
     pids_tiedosto, data_tiedosto = _ratkaise_tiedostot(pids_tiedosto, data_tiedosto, nest)
-    with xr.open_dataset(pids_tiedosto) as dspids, \
-         xr.open_dataset(data_tiedosto) as dsdata:
+    with xr.open_dataset(pids_tiedosto,decode_timedelta=False) as dspids, \
+         xr.open_dataset(data_tiedosto,decode_timedelta=False) as dsdata:
         topo3d(dspids, dsdata, tinimi=tinimi)
     print(f'Topografiamaski tallennettu: {tinimi}')
 
@@ -217,8 +217,8 @@ def lad3d_komento(pids_tiedosto, data_tiedosto, nest, ladnimi):
     """Luo LAD-maskin PIDS_STATIC- ja 3D-DATA-tiedostojen pohjalta."""
     import xarray as xr
     pids_tiedosto, data_tiedosto = _ratkaise_tiedostot(pids_tiedosto, data_tiedosto, nest)
-    with xr.open_dataset(pids_tiedosto) as dspids, \
-         xr.open_dataset(data_tiedosto) as dsdata:
+    with xr.open_dataset(pids_tiedosto,decode_timedelta=False) as dspids, \
+         xr.open_dataset(data_tiedosto,decode_timedelta=False) as dsdata:
         lad3d(dspids, dsdata, ladnimi=ladnimi)
     print(f'LAD-maskki tallennettu: {ladnimi}')
 
