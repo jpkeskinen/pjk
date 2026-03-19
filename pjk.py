@@ -253,13 +253,10 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
         QD = Q(ds_init).drop_vars(['xu', 'yv', 'zw_3d'])
         Pnk, _ = label(xr.where(QD > Qa, 1, 0))
         Pn, Pl = pr.harvennus(Pnk, Qk)
-        pilkm = np.zeros(Pl)
-        for i in range(1, Pl + 1):
-            pilkm[i - 1] = np.count_nonzero(Pn == i)
 
         if alue is not None:
             # Aluetila: seurataan kaikkia hakualueen pyörteitä
-            alue_pyörteet = pr.etsi_alueen_pyörteet(Pn, QD, alue, pilkm, Qk)
+            alue_pyörteet = pr.etsi_alueen_pyörteet(Pn, QD, alue)
             print(f'Löydettiin {len(alue_pyörteet)} pyörrettä hakualueelta.')
             if not alue_pyörteet:
                 raise click.ClickException('Hakualueelta ei löytynyt pyörteitä.')
@@ -275,8 +272,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
 
                 j, jatkuu = 1, True
                 Pxr_uusi = Pxr.copy()
-                print(f'Seurataan pyörrettä {rank_idx}/{len(alue_pyörteet)} '
-                      f'(koko {int(pilkm[pi-1])} hilapistettä).')
+                print(f'Seurataan pyörrettä {rank_idx}/{len(alue_pyörteet)}.')
                 while j < ds.time.size and jatkuu:
                     Pxr_uusi = pr.etsi_edellinen(ds, Pxr_uusi, rank_idx, -j,
                                                  Q_koko=int(Qk / 5), debug=debug)
@@ -303,6 +299,9 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
                 raise click.ClickException(
                     f'--pyörre={pyörre_sija}, mutta löytyi vain {Pl} pyörrettä '
                     f'(Qa={Qa}, Qk={Qk}).')
+            pilkm = np.zeros(Pl)
+            for i in range(1, Pl + 1):
+                pilkm[i - 1] = np.count_nonzero(Pn == i)
             pi = np.argmax(pilkm == np.sort(pilkm)[-pyörre_sija]) + 1
             print(f'Valittu pyörre: kokosija {pyörre_sija}/{Pl}, koko {int(pilkm[pi-1])} hilapistettä.')
             if debug:
