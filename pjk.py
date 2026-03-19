@@ -5,6 +5,7 @@
 # Jukka-Pekka Keskinen
 # 11/2025
 
+import click
 import xarray as xr
 from tqdm import tqdm
 
@@ -124,7 +125,7 @@ def Retr(ds):
     '''Laskee Palm-kentästä Reynoldsin jännitystermien
     kuljetustermit. Tässä oletetaan, että Taylorin hypoteesi pätee
     vaakasuunnassa.
-    
+
     ds: xarray Dataset, joka sisältää Palm-kentän datan.
 
     '''
@@ -148,4 +149,74 @@ def Retr(ds):
                   (ds['u'].interp(xu=ds.x)*ds['v'].interp(yv=ds.y)
                    *ds['w'].interp(zw_3d=ds.zu_3d)
                    ).drop_vars(['xu','yv','zw_3d']).mean(dim=['x','y']).rename('uvw') ])
+
+
+@click.group()
+def cli():
+    """PJK – PALM-tulosten jälkikäsittelykirjasto."""
+    pass
+
+@cli.command('pyörteet-radat')
+@click.argument('tiedosto', type=click.Path(exists=True))
+@click.option('-q', '--qa', 'Qa', default=0.5, show_default=True,
+              help='Q-kriteerin kynnysarvo')
+@click.option('-k', '--qk', 'Qk', default=100, show_default=True,
+              help='Pyörteen minimikoko hilapisteinä')
+@click.option('-p', '--pyorre', 'pyörre_sija', default=10, show_default=True,
+              help='Seurattavan pyörteen kokojärjestysnumero, 1=suurin')
+@click.option('-d', '--debug', is_flag=True,
+              help='Tallenna välivaiheet tiedostoihin P0.nc–P3.nc')
+def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug):
+    """Tunnistaa pyörteet Q-kriteerin avulla ja seuraa niiden ratoja ajassa taaksepäin."""
+    import sys, xarray as xr, numpy as np
+    from scipy.ndimage import label
+    import pyörteet_radat as pr
+
+    if pyörre_sija < 1:
+        raise click.BadParameter('täytyy olla vähintään 1.', param_hint="'-p'")
+
+    with xr.open_dataset(tiedosto, decode_timedelta=False, chunks={'time': 1}) as dss:
+        pr.tarkista_syötetiedosto(dss)
+        ds = dss.compute()
+        dsi = dss.interp(xu=ds.x, yv=ds.y, zw_3d=ds.zu_3d).compute()
+
+        print(f'Aika-askel: {ds.time.isel(time=-1).data - ds.time.isel(time=-2).data:.1f} s')
+
+        QD = Q(ds.isel(time=-1)).drop_vars(['xu', 'yv', 'zw_3d'])
+        Pnk, _ = label(xr.where(QD > Qa, 1, 0))
+        Pn, Pl = pr.harvennus(Pnk, Qk)
+        if pyörre_sija > Pl:
+            raise click.ClickException(
+                f'--pyörre={pyörre_sija}, mutta löytyi vain {Pl} pyörrettä '
+                f'(Qa={Qa}, Qk={Qk}).')
+        pilkm = np.zeros(Pl)
+        for i in range(1, Pl + 1):
+            pilkm[i - 1] = np.count_nonzero(Pn == i)
+        pi = np.argmax(pilkm == np.sort(pilkm)[-pyörre_sija]) + 1
+        print(f'Valittu pyörre: kokosija {pyörre_sija}/{Pl}, koko {int(pilkm[pi-1])} hilapistettä.')
+        if debug:
+            xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).to_netcdf('P0.nc')
+        Pn[Pn != pi] = 0
+        Pxr = xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).expand_dims('time')
+        if debug:
+            Pxr.to_netcdf('P1.nc')
+
+        j = 1
+        jatkuu = True
+        Pxr_uusi = Pxr.copy()
+        print('Etsitään pyörteitä.')
+        while j < dsi.time.size and jatkuu:
+            Pxr_uusi = pr.etsi_edellinen(
+                dsi, ds, Pxr_uusi, pi, -j, Q_koko=int(Qk / 5), debug=debug)
+            if Pxr_uusi is None:
+                jatkuu = False
+            else:
+                Pxr = xr.concat([Pxr_uusi, Pxr], dim='time')
+                Pxr_uusi = Pxr[0].copy()
+                j += 1
+
+        Pxr.to_netcdf('P.nc')
+
+if __name__ == '__main__':
+    cli()
                      

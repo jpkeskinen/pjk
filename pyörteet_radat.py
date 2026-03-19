@@ -6,8 +6,6 @@
 # Jukka-Pekka Keskinen
 # 2026
 
-import argparse
-import sys
 import xarray as xr
 import numpy as np
 from scipy.ndimage import label
@@ -158,70 +156,3 @@ def etsi_edellinen(ds_interpoloitu, ds_palm, ds_pyörre, i_pyörre,aika,debug=Fa
         return None
         
     
-if __name__ == '__main__':
-
-    parser = argparse.ArgumentParser(
-        description='Tunnistaa pyörteet Q-kriteerin avulla ja seuraa niiden ratoja ajassa taaksepäin.')
-    parser.add_argument('tiedosto', help='PALM-tulostiedosto (NetCDF)')
-    parser.add_argument('-q', '--Qa', type=float, default=0.5,
-                        help='Q-kriteerin kynnysarvo (oletus: 0.5)')
-    parser.add_argument('-k', '--Qk', type=int, default=100,
-                        help='Pyörteen minimikoko hilapisteinä (oletus: 100)')
-    parser.add_argument('-p', '--pyörre', type=int, default=10,
-                        help='Seurattavan pyörteen kokojärjestysnumero, 1=suurin (oletus: 10)')
-    parser.add_argument('-d', '--debug', action='store_true',
-                        help='Tallenna välivaiheet tiedostoihin P0.nc–P3.nc')
-    args = parser.parse_args()
-
-    Qa = args.Qa
-    Qk = args.Qk
-    debug = args.debug
-    pyörre_sija = args.pyörre
-
-    if pyörre_sija < 1:
-        print('Virhe: --pyörre täytyy olla vähintään 1.')
-        sys.exit(1)
-
-    with xr.open_dataset(args.tiedosto, decode_timedelta=False, chunks={'time':1}) as dss:
-        tarkista_syötetiedosto(dss)
-        ds = dss.compute()
-        # Lasketaan interpoloitu versio myöhemmän laskennan nopeuttamiseksi.
-        dsi = dss.interp(xu=ds.x,yv=ds.y,zw_3d=ds.zu_3d).compute()
-        
-        print(f'Aika-askel: {ds.time.isel(time=-1).data - ds.time.isel(time=-2).data:.1f} s')
-        
-        # Valitaan seurattava pyörre viimeisestä ajanhetkestä.
-        QD = Q(ds.isel(time=-1)).drop_vars(['xu','yv','zw_3d'])
-        Pnk, _ = label(xr.where(QD>Qa,1,0))
-        Pn, Pl = harvennus(Pnk, Qk)
-        if pyörre_sija > Pl:
-            print(f'Virhe: --pyörre={pyörre_sija}, mutta löytyi vain {Pl} pyörrettä '
-                  f'(Qa={Qa}, Qk={Qk}).')
-            sys.exit(1)
-        pilkm = np.zeros(Pl)
-        for i in range(1,Pl+1):
-            pilkm[i-1] = np.count_nonzero(Pn==i)
-        pi = np.argmax(pilkm==np.sort(pilkm)[-pyörre_sija])+1
-        print(f'Valittu pyörre: kokosija {pyörre_sija}/{Pl}, koko {int(pilkm[pi-1])} hilapistettä.')
-        if debug:
-            xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).to_netcdf('P0.nc')
-        Pn[Pn!=pi] = 0
-        Pxr = xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).expand_dims('time')
-        if debug:
-            Pxr.to_netcdf('P1.nc')
-    
-        j = 1
-        jatkuu = True
-        Pxr_uusi = Pxr.copy()
-        print('Etsitään pyörteitä.')
-        while j<(dsi.time.size) and jatkuu:    
-            Pxr_uusi = etsi_edellinen(
-                dsi, ds, Pxr_uusi, pi, -j, Q_koko=int(Qk/5),  debug=debug)
-            if Pxr_uusi is None:
-                jatkuu = False
-            else:
-                Pxr = xr.concat([Pxr_uusi, Pxr], dim='time')
-                Pxr_uusi = Pxr[0].copy()
-                j += 1
-
-        Pxr.to_netcdf('P.nc')
