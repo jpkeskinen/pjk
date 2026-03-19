@@ -203,7 +203,7 @@ def topo3d_komento(pids_tiedosto, data_tiedosto, nest, tinimi):
     with xr.open_dataset(pids_tiedosto) as dspids, \
          xr.open_dataset(data_tiedosto) as dsdata:
         topo3d(dspids, dsdata, tinimi=tinimi)
-    print(f'Topografiamaskki tallennettu: {tinimi}')
+    print(f'Topografiamaski tallennettu: {tinimi}')
 
 
 @cli.command('lad3d')
