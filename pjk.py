@@ -167,6 +167,21 @@ def topo3d_komento(pids_tiedosto, data_tiedosto, tinimi):
         topo3d(dspids, dsdata, tinimi=tinimi)
     print(f'Topografiamaskki tallennettu: {tinimi}')
 
+
+@cli.command('lad3d')
+@click.argument('pids_tiedosto', type=click.Path(exists=True))
+@click.argument('data_tiedosto', type=click.Path(exists=True))
+@click.option('-o', '--output', 'ladnimi', default='lad.nc', show_default=True,
+              help='Tulostiedoston nimi')
+def lad3d_komento(pids_tiedosto, data_tiedosto, ladnimi):
+    """Luo LAD-maskin PIDS_STATIC- ja 3D-DATA-tiedostojen pohjalta."""
+    import xarray as xr
+    with xr.open_dataset(pids_tiedosto) as dspids, \
+         xr.open_dataset(data_tiedosto) as dsdata:
+        lad3d(dspids, dsdata, ladnimi=ladnimi)
+    print(f'LAD-maskki tallennettu: {ladnimi}')
+
+
 @cli.command('pyörteet-radat')
 @click.argument('tiedosto', type=click.Path(exists=True))
 @click.option('-q', '--qa', 'Qa', default=0.5, show_default=True,
