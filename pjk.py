@@ -154,14 +154,30 @@ def cli():
     pass
 
 
+def _ratkaise_tiedostot(pids_tiedosto, data_tiedosto, nest):
+    """Palauttaa syötetiedostojen polut pesätunnisteella tai ilman."""
+    suffix = f'_{nest}' if nest else ''
+    if pids_tiedosto is None:
+        pids_tiedosto = f'PIDS_STATIC{suffix}'
+    if data_tiedosto is None:
+        data_tiedosto = f'DATA_3D_NETCDF{suffix}'
+    for polku in [pids_tiedosto, data_tiedosto]:
+        if not click.Path(exists=True).convert(polku, None, None):
+            raise click.ClickException(f"Tiedostoa ei löydy: '{polku}'")
+    return pids_tiedosto, data_tiedosto
+
+
 @cli.command('topo3d')
-@click.argument('pids_tiedosto', type=click.Path(exists=True), default='PIDS_STATIC', required=False)
-@click.argument('data_tiedosto', type=click.Path(exists=True), default='DATA_3D_NETCDF', required=False)
+@click.argument('pids_tiedosto', default=None, required=False)
+@click.argument('data_tiedosto', default=None, required=False)
+@click.option('-n', '--nest', default=None, metavar='TUNNISTE',
+              help='Pesän tunniste; käyttää tiedostoja PIDS_STATIC_TUNNISTE ja DATA_3D_NETCDF_TUNNISTE')
 @click.option('-o', '--output', 'tinimi', default='topo.nc', show_default=True,
               help='Tulostiedoston nimi')
-def topo3d_komento(pids_tiedosto, data_tiedosto, tinimi):
+def topo3d_komento(pids_tiedosto, data_tiedosto, nest, tinimi):
     """Luo topografiamaskin PIDS_STATIC- ja 3D-DATA-tiedostojen pohjalta."""
     import xarray as xr
+    pids_tiedosto, data_tiedosto = _ratkaise_tiedostot(pids_tiedosto, data_tiedosto, nest)
     with xr.open_dataset(pids_tiedosto) as dspids, \
          xr.open_dataset(data_tiedosto) as dsdata:
         topo3d(dspids, dsdata, tinimi=tinimi)
@@ -169,13 +185,16 @@ def topo3d_komento(pids_tiedosto, data_tiedosto, tinimi):
 
 
 @cli.command('lad3d')
-@click.argument('pids_tiedosto', type=click.Path(exists=True), default='PIDS_STATIC', required=False)
-@click.argument('data_tiedosto', type=click.Path(exists=True), default='DATA_3D_NETCDF', required=False)
+@click.argument('pids_tiedosto', default=None, required=False)
+@click.argument('data_tiedosto', default=None, required=False)
+@click.option('-n', '--nest', default=None, metavar='TUNNISTE',
+              help='Pesän tunniste; käyttää tiedostoja PIDS_STATIC_TUNNISTE ja DATA_3D_NETCDF_TUNNISTE')
 @click.option('-o', '--output', 'ladnimi', default='lad.nc', show_default=True,
               help='Tulostiedoston nimi')
-def lad3d_komento(pids_tiedosto, data_tiedosto, ladnimi):
+def lad3d_komento(pids_tiedosto, data_tiedosto, nest, ladnimi):
     """Luo LAD-maskin PIDS_STATIC- ja 3D-DATA-tiedostojen pohjalta."""
     import xarray as xr
+    pids_tiedosto, data_tiedosto = _ratkaise_tiedostot(pids_tiedosto, data_tiedosto, nest)
     with xr.open_dataset(pids_tiedosto) as dspids, \
          xr.open_dataset(data_tiedosto) as dsdata:
         lad3d(dspids, dsdata, ladnimi=ladnimi)
