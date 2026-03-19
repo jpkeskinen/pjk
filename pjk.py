@@ -104,7 +104,7 @@ def lad3d(dspids, dsdata, ladnimi=None):
     nx_idx = np.arange(nx)[np.newaxis, np.newaxis, :]     # ( 1,  1, nx)
     lad_np = np.where(valid, lad_np[src_k_clip, ny_idx, nx_idx], 0.0)
 
-    lad = xr.DataArray(lad_np, coords=lad.coords, dims=lad.dims)
+    lad = xr.DataArray(lad_np, coords=lad.coords, dims=lad.dims).rename('lad')
 
     if ladnimi is not None:
         lad.to_netcdf(ladnimi)
