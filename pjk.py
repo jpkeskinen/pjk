@@ -155,8 +155,8 @@ def cli():
 
 
 @cli.command('topo3d')
-@click.argument('pids_tiedosto', type=click.Path(exists=True))
-@click.argument('data_tiedosto', type=click.Path(exists=True))
+@click.argument('pids_tiedosto', type=click.Path(exists=True), default='PIDS_STATIC', required=False)
+@click.argument('data_tiedosto', type=click.Path(exists=True), default='DATA_3D_NETCDF', required=False)
 @click.option('-o', '--output', 'tinimi', default='topo.nc', show_default=True,
               help='Tulostiedoston nimi')
 def topo3d_komento(pids_tiedosto, data_tiedosto, tinimi):
@@ -169,8 +169,8 @@ def topo3d_komento(pids_tiedosto, data_tiedosto, tinimi):
 
 
 @cli.command('lad3d')
-@click.argument('pids_tiedosto', type=click.Path(exists=True))
-@click.argument('data_tiedosto', type=click.Path(exists=True))
+@click.argument('pids_tiedosto', type=click.Path(exists=True), default='PIDS_STATIC', required=False)
+@click.argument('data_tiedosto', type=click.Path(exists=True), default='DATA_3D_NETCDF', required=False)
 @click.option('-o', '--output', 'ladnimi', default='lad.nc', show_default=True,
               help='Tulostiedoston nimi')
 def lad3d_komento(pids_tiedosto, data_tiedosto, ladnimi):
