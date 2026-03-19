@@ -47,7 +47,7 @@ def topo3d(dspids, dsdata, tinimi=None):
     # Lasketaan tarvittavan pystyakselin korkeus
     tz = dsdata.zu_3d[dsdata.zu_3d<(dspids['zt'].max()-dspids['zt'].min())]
     
-    topo = (th < tz).astype('float32').transpose('zu_3d', 'y', 'x')
+    topo = (th < tz).astype('float32').transpose('zu_3d', 'y', 'x').rename('topo')
 
     if tinimi is not None:
         topo.to_netcdf(tinimi)
