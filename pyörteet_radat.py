@@ -6,6 +6,7 @@
 # Jukka-Pekka Keskinen
 # 2026
 
+import sys
 import xarray as xr
 import numpy as np
 from scipy.ndimage import label
