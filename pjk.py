@@ -156,6 +156,20 @@ def cli():
     """PJK – PALM-tulosten jälkikäsittelykirjasto."""
     pass
 
+
+@cli.command('topo3d')
+@click.argument('pids_tiedosto', type=click.Path(exists=True))
+@click.argument('data_tiedosto', type=click.Path(exists=True))
+@click.option('-o', '--output', 'tinimi', default='topo.nc', show_default=True,
+              help='Tulostiedoston nimi')
+def topo3d_komento(pids_tiedosto, data_tiedosto, tinimi):
+    """Luo topografiamaskin PIDS_STATIC- ja 3D-DATA-tiedostojen pohjalta."""
+    import xarray as xr
+    with xr.open_dataset(pids_tiedosto) as dspids, \
+         xr.open_dataset(data_tiedosto) as dsdata:
+        topo3d(dspids, dsdata, tinimi=tinimi)
+    print(f'Topografiamaskki tallennettu: {tinimi}')
+
 @cli.command('pyörteet-radat')
 @click.argument('tiedosto', type=click.Path(exists=True))
 @click.option('-q', '--qa', 'Qa', default=0.5, show_default=True,
