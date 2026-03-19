@@ -30,9 +30,6 @@ def topo3d(dspids, dsdata, tinimi=None):
     '''Luo topografiamaskin netCDF-muodossa PIDS_STATIC-tiedoston ja
     annetun 3D-DATA-tiedoston pohjalta.
 
-    HUOM! Tämä tulee käännettynä. Akseleita pitää vielä säätää. Tämän
-    lisäksi muuttuja jää nimemättä.
-    
     Args:
         dpidss: xarray Dataset, joka sisältää PIDS_STATIC-tiedoston datan.
         dsdata: xarray Dataset, joka sisältää 3D-DATA-tiedoston datan.
@@ -50,7 +47,7 @@ def topo3d(dspids, dsdata, tinimi=None):
     # Lasketaan tarvittavan pystyakselin korkeus
     tz = dsdata.zu_3d[dsdata.zu_3d<(dspids['zt'].max()-dspids['zt'].min())]
     
-    topo =(th < tz).astype('float32')
+    topo = (th < tz).astype('float32').transpose('zu_3d', 'y', 'x')
 
     if tinimi is not None:
         topo.to_netcdf(tinimi)
