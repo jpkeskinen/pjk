@@ -72,19 +72,30 @@ def sijainti_ja_nopeus(xrds, xrpi, pin):
         uxmi: np.array, pyörteen minimi sijainti (x,y,z).    
     '''
 
-    uxk = np.array([xrds['x'].where(xrpi==pin).mean(('x','y','zu_3d'), skipna=True),
-                   xrds['y'].where(xrpi==pin).mean(('x','y','zu_3d'), skipna=True),
-                   xrds['zu_3d'].where(xrpi==pin).mean(('x','y','zu_3d'), skipna=True) ]).squeeze()
-    uxma = np.array([xrds['x'].where(xrpi==pin).max(('x','y','zu_3d'), skipna=True),
-                     xrds['y'].where(xrpi==pin).max(('x','y','zu_3d'), skipna=True),
-                     xrds['zu_3d'].where(xrpi==pin).max(('x','y','zu_3d'), skipna=True) ]).squeeze()
-    uxmi = np.array([xrds['x'].where(xrpi==pin).min(('x','y','zu_3d'), skipna=True),
-                        xrds['y'].where(xrpi==pin).min(('x','y','zu_3d'), skipna=True),
-                        xrds['zu_3d'].where(xrpi==pin).min(('x','y','zu_3d'), skipna=True) ]).squeeze()
-    uvk = np.array([xrds['u'].where(xrpi==pin).mean(('x','y','zu_3d'), skipna=True),
-                   xrds['v'].where(xrpi==pin).mean(('x','y','zu_3d'), skipna=True),
-                   xrds['w'].where(xrpi==pin).mean(('x','y','zu_3d'), skipna=True) ]).squeeze()
-    
+    u_da = xrds['u']
+    dims  = u_da.dims
+    shape = u_da.shape
+
+    mask = xrpi.squeeze().values == pin  # (zu_3d, y, x) bool
+
+    def _bc(arr, dim_name):
+        ax = dims.index(dim_name)
+        s = [1] * len(dims)
+        s[ax] = len(arr)
+        return np.broadcast_to(arr.reshape(s), shape)
+
+    x_sel  = _bc(xrds['x'].values,    'x')[mask]
+    y_sel  = _bc(xrds['y'].values,    'y')[mask]
+    zu_sel = _bc(xrds['zu_3d'].values, 'zu_3d')[mask]
+    u_sel  = u_da.values[mask]
+    v_sel  = xrds['v'].values[mask]
+    w_sel  = xrds['w'].values[mask]
+
+    uxk  = np.array([np.nanmean(x_sel),  np.nanmean(y_sel),  np.nanmean(zu_sel)])
+    uxma = np.array([np.nanmax(x_sel),   np.nanmax(y_sel),   np.nanmax(zu_sel)])
+    uxmi = np.array([np.nanmin(x_sel),   np.nanmin(y_sel),   np.nanmin(zu_sel)])
+    uvk  = np.array([np.nanmean(u_sel),  np.nanmean(v_sel),  np.nanmean(w_sel)])
+
     return uxk, uxma, uxmi, uvk
 
 
