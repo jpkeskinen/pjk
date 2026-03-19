@@ -152,11 +152,15 @@ def etsi_edellinen(ds_interpoloitu, ds_palm, ds_pyörre, i_pyörre,aika,debug=Fa
     del vk0
   
     # Katsotaan minne edeltävän aika-askeleen pyörteet päätyvät
-    QD = Q(ds_palm.isel(time=(aika-1)).sel(
+    ds_alue = ds_palm.isel(time=(aika-1)).sel(
         x=slice(xmi1[0]-xd[0],xma1[0]+xd[0]),xu=slice(xmi1[0]-xd[0],xma1[0]+xd[0]),
         y=slice(xmi1[1]-xd[1],xma1[1]+xd[1]),yv=slice(xmi1[1]-xd[1],xma1[1]+xd[1]),
         zu_3d=slice(xmi1[2]-xd[2],xma1[2]+xd[2]),zw_3d=slice(xmi1[2]-xd[2],xma1[2]+xd[2]))
-           ).drop_vars(['xu','yv','zw_3d'])    
+    for dim in ('x', 'xu', 'y', 'yv', 'zu_3d', 'zw_3d'):
+        if ds_alue.sizes.get(dim, 0) < 2:
+            print('Pyörre on saavuttanut toimialueen reunan, seuranta pysähtyy.')
+            return None
+    QD = Q(ds_alue).drop_vars(['xu','yv','zw_3d'])    
     Pnk, _ = label(xr.where(QD>Qa,1,0))    
     Pn, Pl = harvennus(Pnk, max(1,int(Q_koko)))
     ds_pyörre2 = xr.DataArray(Pn,coords=QD.coords,dims=QD.dims).expand_dims('time')
