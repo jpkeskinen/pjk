@@ -6,8 +6,8 @@
 # 11/2025
 
 import click
+import numpy as np
 import xarray as xr
-from tqdm import tqdm
 
 def Q(ds):
     '''Laskee Palm-kentästä Q-kriteerin.'''
@@ -79,10 +79,32 @@ def lad3d(dspids, dsdata, ladnimi=None):
         x=dsdata.x,y=dsdata.y,zlad=tz,method='nearest',kwargs={'fill_value':0.0}
     ).drop_vars('zlad')
 
-    for i in tqdm(range(len(lad.x))):
-        for j in range(len(lad.y)):
-            lad[:,j,i] = lad[:,j,i].shift(zu_3d= int(abs(lad.zu_3d-mk[i,j]).argmin()),
-                                          fill_value=0.0)
+    lad_np = lad.values                        # (nz, ny, nx)
+    zu_np  = lad.zu_3d.values                  # (nz,)
+    mk_np  = mk.interp(x=lad.x, y=lad.y,
+                       method='nearest',
+                       kwargs={'fill_value': 'extrapolate'}).values  # (nx, ny)
+
+    # Shift amounts: for each (x, y) find the z-index closest to terrain height
+    shifts = np.abs(zu_np[np.newaxis, np.newaxis, :] -
+                    mk_np[:, :, np.newaxis]).argmin(axis=2)  # (nx, ny)
+
+    nz, ny, nx = lad_np.shape
+
+    # Build source index array: src_k[k, j, i] = k - shifts[i, j]
+    k_idx    = np.arange(nz)[:, np.newaxis, np.newaxis]   # (nz,  1,  1)
+    shifts_T = shifts.T[np.newaxis, :, :]                  # ( 1, ny, nx)
+    src_k    = k_idx - shifts_T                            # (nz, ny, nx)
+
+    valid      = src_k >= 0
+    src_k_clip = np.clip(src_k, 0, nz - 1)
+
+    # Gather and zero-fill using advanced indexing
+    ny_idx = np.arange(ny)[np.newaxis, :, np.newaxis]     # ( 1, ny,  1)
+    nx_idx = np.arange(nx)[np.newaxis, np.newaxis, :]     # ( 1,  1, nx)
+    lad_np = np.where(valid, lad_np[src_k_clip, ny_idx, nx_idx], 0.0)
+
+    lad = xr.DataArray(lad_np, coords=lad.coords, dims=lad.dims)
 
     if ladnimi is not None:
         lad.to_netcdf(ladnimi)
