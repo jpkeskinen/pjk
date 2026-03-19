@@ -243,12 +243,12 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
 
     with xr.open_dataset(tiedosto, decode_timedelta=False, chunks={'time': 1}) as dss:
         pr.tarkista_syötetiedosto(dss)
-        ds = dss.compute()
-        dsi = dss.interp(xu=ds.x, yv=ds.y, zw_3d=ds.zu_3d).compute()
+        ds  = dss
+        dsi = dss.interp(xu=dss.x, yv=dss.y, zw_3d=dss.zu_3d)
 
         print(f'Aika-askel: {ds.time.isel(time=-1).data - ds.time.isel(time=-2).data:.1f} s')
 
-        QD = Q(ds.isel(time=-1)).drop_vars(['xu', 'yv', 'zw_3d'])
+        QD = Q(ds.isel(time=-1).compute()).drop_vars(['xu', 'yv', 'zw_3d'])
         Pnk, _ = label(xr.where(QD > Qa, 1, 0))
         Pn, Pl = pr.harvennus(Pnk, Qk)
         pilkm = np.zeros(Pl)

@@ -138,8 +138,21 @@ def etsi_edellinen(ds_interpoloitu, ds_palm, ds_pyörre, i_pyörre,aika,debug=Fa
     # Aika-askel
     dt = ds_palm.time.isel(time=aika).data - ds_palm.time.isel(time=(aika-1)).data
     
-    # Lasketaan puolivälisijainti taaksepäin 
-    xk0, xma0, xmi0, vk0 = sijainti_ja_nopeus(ds_interpoloitu.isel(time=aika), ds_pyörre, i_pyörre)
+    # Lasketaan puolivälisijainti taaksepäin
+    mask  = ds_pyörre.squeeze() == i_pyörre
+    x_min = float(ds_pyörre.x.where(mask.any(('y', 'zu_3d'))).min(skipna=True))
+    x_max = float(ds_pyörre.x.where(mask.any(('y', 'zu_3d'))).max(skipna=True))
+    y_min = float(ds_pyörre.y.where(mask.any(('x', 'zu_3d'))).min(skipna=True))
+    y_max = float(ds_pyörre.y.where(mask.any(('x', 'zu_3d'))).max(skipna=True))
+    z_min = float(ds_pyörre.zu_3d.where(mask.any(('x', 'y'))).min(skipna=True))
+    z_max = float(ds_pyörre.zu_3d.where(mask.any(('x', 'y'))).max(skipna=True))
+    dsi_sub = ds_interpoloitu.isel(time=aika).sel(
+        x=slice(x_min, x_max), y=slice(y_min, y_max), zu_3d=slice(z_min, z_max)
+    ).compute()
+    ds_pyörre_sub = ds_pyörre.squeeze().sel(
+        x=slice(x_min, x_max), y=slice(y_min, y_max), zu_3d=slice(z_min, z_max)
+    )
+    xk0, xma0, xmi0, vk0 = sijainti_ja_nopeus(dsi_sub, ds_pyörre_sub, i_pyörre)
     xk1 = xk0 - 0.5*vk0*dt
     xma1 = xma0 - 0.5*vk0*dt
     xmi1 = xmi0 - 0.5*vk0*dt
@@ -155,7 +168,8 @@ def etsi_edellinen(ds_interpoloitu, ds_palm, ds_pyörre, i_pyörre,aika,debug=Fa
     ds_alue = ds_palm.isel(time=(aika-1)).sel(
         x=slice(xmi1[0]-xd[0],xma1[0]+xd[0]),xu=slice(xmi1[0]-xd[0],xma1[0]+xd[0]),
         y=slice(xmi1[1]-xd[1],xma1[1]+xd[1]),yv=slice(xmi1[1]-xd[1],xma1[1]+xd[1]),
-        zu_3d=slice(xmi1[2]-xd[2],xma1[2]+xd[2]),zw_3d=slice(xmi1[2]-xd[2],xma1[2]+xd[2]))
+        zu_3d=slice(xmi1[2]-xd[2],xma1[2]+xd[2]),zw_3d=slice(xmi1[2]-xd[2],xma1[2]+xd[2])
+    ).compute()
     for dim in ('x', 'xu', 'y', 'yv', 'zu_3d', 'zw_3d'):
         if ds_alue.sizes.get(dim, 0) < 2:
             print('Pyörre on saavuttanut toimialueen reunan, seuranta pysähtyy.')
@@ -170,7 +184,8 @@ def etsi_edellinen(ds_interpoloitu, ds_palm, ds_pyörre, i_pyörre,aika,debug=Fa
     i_pyörre2 = np.nan
     ds_interpoloitup = ds_interpoloitu.isel(time=(aika-1)).sel(
         x=slice(xmi1[0]-xd[0],xma1[0]+xd[0]),y=slice(xmi1[1]-xd[1],xma1[1]+xd[1]),
-        zu_3d=slice(xmi1[2]-xd[2],xma1[2]+xd[2]))
+        zu_3d=slice(xmi1[2]-xd[2],xma1[2]+xd[2])
+    ).compute()
     for i in tqdm(range(1,Pl+1), desc=f'Aika-askel {aika-1}'):
         xk0, xma0, xmi0, vk0 = sijainti_ja_nopeus(ds_interpoloitup, ds_pyörre2, i)
         # Puolivälisijainti eteen päin
