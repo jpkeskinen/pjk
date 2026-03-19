@@ -233,14 +233,13 @@ def lad3d_komento(pids_tiedosto, data_tiedosto, nest, ladnimi):
               help='Seurattavan pyörteen kokojärjestysnumero, 1=suurin')
 @click.option('-d', '--debug', is_flag=True,
               help='Tallenna välivaiheet tiedostoihin P0.nc–P3.nc')
-def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug):
+@click.option('--alue', nargs=6, type=float, default=None, metavar='XMIN XMAX YMIN YMAX ZMIN ZMAX',
+              help='Seurattavien pyörteiden hakualue koordinaatteina')
+def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
     """Tunnistaa pyörteet Q-kriteerin avulla ja seuraa niiden ratoja ajassa taaksepäin."""
     import sys, xarray as xr, numpy as np
     from scipy.ndimage import label
     import pyörteet_radat as pr
-
-    if pyörre_sija < 1:
-        raise click.BadParameter('täytyy olla vähintään 1.', param_hint="'-p'")
 
     with xr.open_dataset(tiedosto, decode_timedelta=False, chunks={'time': 1}) as dss:
         pr.tarkista_syötetiedosto(dss)
@@ -252,37 +251,80 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug):
         QD = Q(ds.isel(time=-1)).drop_vars(['xu', 'yv', 'zw_3d'])
         Pnk, _ = label(xr.where(QD > Qa, 1, 0))
         Pn, Pl = pr.harvennus(Pnk, Qk)
-        if pyörre_sija > Pl:
-            raise click.ClickException(
-                f'--pyörre={pyörre_sija}, mutta löytyi vain {Pl} pyörrettä '
-                f'(Qa={Qa}, Qk={Qk}).')
         pilkm = np.zeros(Pl)
         for i in range(1, Pl + 1):
             pilkm[i - 1] = np.count_nonzero(Pn == i)
-        pi = np.argmax(pilkm == np.sort(pilkm)[-pyörre_sija]) + 1
-        print(f'Valittu pyörre: kokosija {pyörre_sija}/{Pl}, koko {int(pilkm[pi-1])} hilapistettä.')
-        if debug:
-            xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).to_netcdf('P0.nc')
-        Pn[Pn != pi] = 0
-        Pxr = xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).expand_dims('time')
-        if debug:
-            Pxr.to_netcdf('P1.nc')
 
-        j = 1
-        jatkuu = True
-        Pxr_uusi = Pxr.copy()
-        print('Etsitään pyörteitä.')
-        while j < dsi.time.size and jatkuu:
-            Pxr_uusi = pr.etsi_edellinen(
-                dsi, ds, Pxr_uusi, pi, -j, Q_koko=int(Qk / 5), debug=debug)
-            if Pxr_uusi is None:
-                jatkuu = False
-            else:
-                Pxr = xr.concat([Pxr_uusi, Pxr], dim='time')
-                Pxr_uusi = Pxr[0].copy()
-                j += 1
+        if alue is not None:
+            # Aluetila: seurataan kaikkia hakualueen pyörteitä
+            alue_pyörteet = pr.etsi_alueen_pyörteet(Pn, QD, alue, pilkm, Qk)
+            print(f'Löydettiin {len(alue_pyörteet)} pyörrettä hakualueelta.')
+            if not alue_pyörteet:
+                raise click.ClickException('Hakualueelta ei löytynyt pyörteitä.')
+            if debug:
+                xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).to_netcdf('P0.nc')
 
-        Pxr.to_netcdf('P.nc')
+            all_trajectories = []
+            for rank_idx, pi in enumerate(alue_pyörteet, start=1):
+                Pn_i = Pn.copy()
+                Pn_i[Pn_i != pi] = 0
+                Pn_i[Pn_i == pi] = rank_idx
+                Pxr = xr.DataArray(Pn_i, coords=QD.coords, dims=QD.dims).expand_dims('time')
+
+                j, jatkuu = 1, True
+                Pxr_uusi = Pxr.copy()
+                print(f'Seurataan pyörrettä {rank_idx}/{len(alue_pyörteet)} '
+                      f'(koko {int(pilkm[pi-1])} hilapistettä).')
+                while j < dsi.time.size and jatkuu:
+                    Pxr_uusi = pr.etsi_edellinen(dsi, ds, Pxr_uusi, rank_idx, -j,
+                                                 Q_koko=int(Qk / 5), debug=debug)
+                    if Pxr_uusi is None:
+                        jatkuu = False
+                    else:
+                        Pxr = xr.concat([Pxr_uusi, Pxr], dim='time')
+                        Pxr_uusi = Pxr[0].copy()
+                        j += 1
+                all_trajectories.append(Pxr)
+
+            all_times = sorted({t for pxr in all_trajectories for t in pxr.time.values})
+            combined = xr.concat(
+                [pxr.reindex(time=all_times, fill_value=0) for pxr in all_trajectories],
+                dim='vortex'
+            ).max(dim='vortex')
+            combined.to_netcdf('P.nc')
+
+        else:
+            # Yksittäisen pyörteen tila
+            if pyörre_sija < 1:
+                raise click.BadParameter('täytyy olla vähintään 1.', param_hint="'-p'")
+            if pyörre_sija > Pl:
+                raise click.ClickException(
+                    f'--pyörre={pyörre_sija}, mutta löytyi vain {Pl} pyörrettä '
+                    f'(Qa={Qa}, Qk={Qk}).')
+            pi = np.argmax(pilkm == np.sort(pilkm)[-pyörre_sija]) + 1
+            print(f'Valittu pyörre: kokosija {pyörre_sija}/{Pl}, koko {int(pilkm[pi-1])} hilapistettä.')
+            if debug:
+                xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).to_netcdf('P0.nc')
+            Pn[Pn != pi] = 0
+            Pxr = xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).expand_dims('time')
+            if debug:
+                Pxr.to_netcdf('P1.nc')
+
+            j = 1
+            jatkuu = True
+            Pxr_uusi = Pxr.copy()
+            print('Etsitään pyörteitä.')
+            while j < dsi.time.size and jatkuu:
+                Pxr_uusi = pr.etsi_edellinen(
+                    dsi, ds, Pxr_uusi, pi, -j, Q_koko=int(Qk / 5), debug=debug)
+                if Pxr_uusi is None:
+                    jatkuu = False
+                else:
+                    Pxr = xr.concat([Pxr_uusi, Pxr], dim='time')
+                    Pxr_uusi = Pxr[0].copy()
+                    j += 1
+
+            Pxr.to_netcdf('P.nc')
 
 if __name__ == '__main__':
     cli()

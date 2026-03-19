@@ -87,6 +87,43 @@ def sijainti_ja_nopeus(xrds, xrpi, pin):
     return uxk, uxma, uxmi, uvk
 
 
+def etsi_alueen_pyörteet(Pn, QD, alue, pilkm, Qk):
+    '''Etsii hakualueen sisällä olevat pyörteet.
+
+    Args:
+        Pn: numpy array, merkitty pyörrekenttä.
+        QD: xarray DataArray, Q-kriteerikenttä (sisältää koordinaatit).
+        alue: tuple (xmin, xmax, ymin, ymax, zmin, zmax).
+        pilkm: numpy array, pyörteiden koot hilapisteinä.
+        Qk: int, pyörteen minimikoko hilapisteinä.
+
+    Returns:
+        list: Kookkuusjärjestyksessä (suurin ensin) pyörretunnisteet,
+              jotka ovat hakualueella ja täyttävät kokoehdot.
+    '''
+    xmin, xmax, ymin, ymax, zmin, zmax = alue
+
+    # Koordinaattimaski hakualueelle — käytetään xarray-koordinaatteja
+    # oikean dimensiojärjestyksen varmistamiseksi
+    alue_maski_xr = (
+        (QD.x >= xmin) & (QD.x <= xmax) &
+        (QD.y >= ymin) & (QD.y <= ymax) &
+        (QD.zu_3d >= zmin) & (QD.zu_3d <= zmax)
+    )
+    Pn_xr = xr.DataArray(Pn, coords=QD.coords, dims=QD.dims)
+
+    nl = len(pilkm)
+    qualifying = []
+    for i in range(1, nl + 1):
+        if pilkm[i - 1] < Qk:
+            continue
+        if np.any(((Pn_xr == i) & alue_maski_xr).values):
+            qualifying.append(i)
+
+    qualifying.sort(key=lambda i: pilkm[i - 1], reverse=True)
+    return qualifying
+
+
 def etsi_edellinen(ds_interpoloitu, ds_palm, ds_pyörre, i_pyörre,aika,debug=False,Qa=0.5,Q_koko=100):
     '''Etsii edeltävästä aika-askeleesta vastaavaan pyörteen.
 
