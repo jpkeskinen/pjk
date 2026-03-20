@@ -82,7 +82,7 @@ def lad3d_komento(pids_tiedosto, data_tiedosto, nest, ladnimi):
               help='Seurattavien pyörteiden hakualue koordinaatteina')
 def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
     """Tunnistaa pyörteet Q-kriteerin avulla ja seuraa niiden ratoja ajassa taaksepäin."""
-    import sys, xarray as xr, numpy as np
+    import os, sys, xarray as xr, numpy as np
     from scipy.ndimage import label
     from dask.diagnostics import ProgressBar
 
@@ -109,33 +109,54 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
             if debug:
                 xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).to_netcdf('P0.nc')
 
-            all_trajectories = []
-            for rank_idx, pi in enumerate(alue_pyörteet, start=1):
-                Pn_i = Pn.copy()
-                Pn_i[Pn_i != pi] = 0
-                Pn_i[Pn_i == pi] = rank_idx
-                Pxr = xr.DataArray(Pn_i, coords=QD.coords, dims=QD.dims).expand_dims('time')
+            temp_tiedostot = []
+            try:
+                for rank_idx, pi in enumerate(alue_pyörteet, start=1):
+                    Pn_i = Pn.copy()
+                    Pn_i[Pn_i != pi] = 0
+                    Pn_i[Pn_i == pi] = rank_idx
+                    Pxr_init = xr.DataArray(Pn_i, coords=QD.coords, dims=QD.dims).expand_dims('time')
 
-                j, jatkuu = 1, True
-                Pxr_uusi = Pxr.copy()
-                print(f'Seurataan pyörrettä {rank_idx}/{len(alue_pyörteet)}.')
-                while j < ds.time.size and jatkuu:
-                    Pxr_uusi = pr.etsi_edellinen(ds, Pxr_uusi, rank_idx, -j,
-                                                 Q_koko=int(Qk / 5), debug=debug)
-                    if Pxr_uusi is None:
-                        jatkuu = False
-                    else:
-                        Pxr = xr.concat([Pxr_uusi, Pxr], dim='time')
-                        Pxr_uusi = Pxr[0].copy()
-                        j += 1
-                all_trajectories.append(Pxr)
+                    frames = [Pxr_init]
+                    Pxr_uusi = Pxr_init.copy()
+                    j, jatkuu = 1, True
+                    print(f'Seurataan pyörrettä {rank_idx}/{len(alue_pyörteet)}.')
+                    while j < ds.time.size and jatkuu:
+                        Pxr_uusi = pr.etsi_edellinen(ds, Pxr_uusi, rank_idx, -j,
+                                                     Q_koko=int(Qk / 5), debug=debug)
+                        if Pxr_uusi is None:
+                            jatkuu = False
+                        else:
+                            frames.append(Pxr_uusi)
+                            Pxr_uusi = frames[-1].copy()
+                            j += 1
+                    frames.reverse()
+                    Pxr = xr.concat(frames, dim='time')
+                    del frames
 
-            all_times = sorted({t for pxr in all_trajectories for t in pxr.time.values})
-            combined = xr.concat(
-                [pxr.reindex(time=all_times, fill_value=0) for pxr in all_trajectories],
-                dim='vortex'
-            ).max(dim='vortex')
-            combined.to_netcdf('P.nc')
+                    temp_nimi = f'_vortex_{rank_idx}.nc'
+                    Pxr.to_netcdf(temp_nimi)
+                    temp_tiedostot.append(temp_nimi)
+                    del Pxr
+
+                all_times_set = set()
+                for nimi in temp_tiedostot:
+                    with xr.open_dataarray(nimi) as da:
+                        all_times_set.update(float(t) for t in da.time.values)
+                all_times = sorted(all_times_set)
+
+                lazy_arrays = [
+                    xr.open_dataarray(nimi).reindex(time=all_times, fill_value=0)
+                    for nimi in temp_tiedostot
+                ]
+                combined = xr.concat(lazy_arrays, dim='vortex').max(dim='vortex')
+                combined.to_netcdf('P.nc')
+                for la in lazy_arrays:
+                    la.close()
+            finally:
+                for nimi in temp_tiedostot:
+                    if os.path.exists(nimi):
+                        os.remove(nimi)
 
         else:
             # Yksittäisen pyörteen tila
@@ -157,9 +178,9 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
             if debug:
                 Pxr.to_netcdf('P1.nc')
 
-            j = 1
-            jatkuu = True
+            frames = [Pxr]
             Pxr_uusi = Pxr.copy()
+            j, jatkuu = 1, True
             print('Etsitään pyörteitä.')
             while j < ds.time.size and jatkuu:
                 Pxr_uusi = pr.etsi_edellinen(
@@ -167,11 +188,12 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
                 if Pxr_uusi is None:
                     jatkuu = False
                 else:
-                    Pxr = xr.concat([Pxr_uusi, Pxr], dim='time')
-                    Pxr_uusi = Pxr[0].copy()
+                    frames.append(Pxr_uusi)
+                    Pxr_uusi = frames[-1].copy()
                     j += 1
-
-            Pxr.to_netcdf('P.nc')
+            frames.reverse()
+            xr.concat(frames, dim='time').to_netcdf('P.nc')
+            del frames
 
 if __name__ == '__main__':
     cli()
