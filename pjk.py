@@ -175,8 +175,8 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
 
 @cli.command('pyörteet-lkm')
 @click.argument('tiedosto', type=click.Path(exists=True))
-@click.option('-a', '--aika', default=-1, show_default=True,
-              help='Aika-askeleen indeksi (default: viimeinen)')
+@click.option('-a', '--aika', default=None, type=int, show_default=True,
+              help='Aika-askeleen indeksi (default: kaikki aika-askeleet)')
 @click.option('--askel', default=0.1, show_default=True,
               help='Q-kynnysarvon askel')
 @click.option('-o', '--output', 'tinimi', default='pyörteet_lkm.png', show_default=True,
@@ -187,12 +187,32 @@ def pyörteet_lkm_komento(tiedosto, aika, askel, tinimi):
 
     with xr.open_dataset(tiedosto, decode_timedelta=False) as ds:
         pr.tarkista_syötetiedosto(ds)
-        ds_t = ds.isel(time=aika).compute()
-
-    QQ = Q(ds_t).drop_vars(['xu', 'yv', 'zw_3d'])
-    kynnykset, lkm = pr.laske_pyörremäärät(QQ, askel=askel)
+        if aika is not None:
+            ds_t = ds.isel(time=aika).compute()
+            QQ = Q(ds_t).drop_vars(['xu', 'yv', 'zw_3d'])
+            kynnykset, lkm = pr.laske_pyörremäärät(QQ, askel=askel)
+            kaikki_lkm = None
+        else:
+            print('Etsitään Q-maksimi kaikista aika-askeleista.')
+            q_max = max(
+                float(Q(ds.isel(time=t).compute()).max())
+                for t in range(ds.time.size)
+            )
+            kynnykset = np.arange(0, q_max, askel)
+            kaikki_lkm = []
+            for t in range(ds.time.size):
+                print(f'Aika-askel {t+1}/{ds.time.size}')
+                ds_t = ds.isel(time=t).compute()
+                QQ = Q(ds_t).drop_vars(['xu', 'yv', 'zw_3d'])
+                _, lkm_t = pr.laske_pyörremäärät(QQ, kynnykset=kynnykset)
+                kaikki_lkm.append(lkm_t)
+            kaikki_lkm = np.array(kaikki_lkm)
+            lkm = kaikki_lkm.mean(axis=0)
 
     fig, ax = plt.subplots()
+    if kaikki_lkm is not None:
+        lkm_std = kaikki_lkm.std(axis=0)
+        ax.fill_between(kynnykset, lkm - lkm_std, lkm + lkm_std, alpha=0.3)
     ax.plot(kynnykset, lkm)
     ax.set_xlabel('Q-kynnysarvo')
     ax.set_ylabel('Pyörteiden lukumäärä')
