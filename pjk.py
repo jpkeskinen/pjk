@@ -221,5 +221,64 @@ def pyörteet_lkm_komento(tiedosto, aika, askel, tinimi):
     print(f'Kuva tallennettu: {tinimi}')
 
 
+@cli.command('pyörteet-nopeudet')
+@click.argument('tiedosto', type=click.Path(exists=True))
+@click.option('-a', '--aika', default=None, type=int, show_default=True,
+              help='Aika-askeleen indeksi (default: kaikki aika-askeleet)')
+@click.option('-q', '--qa', 'Qa', default=0.5, show_default=True,
+              help='Q-kriteerin kynnysarvo')
+@click.option('-k', '--qk', 'Qk', default=1, show_default=True,
+              help='Pyörteen minimikoko hilapisteinä')
+@click.option('-o', '--output', 'tinimi', default='pyörteet_nopeudet', show_default=True,
+              help='Tulostiedoston nimen etuliite')
+def pyörteet_nopeudet_komento(tiedosto, aika, Qa, Qk, tinimi):
+    """Laskee ja piirtää pyörteiden nopeudet Q-kriteerin avulla."""
+    import matplotlib.pyplot as plt
+    from tqdm import tqdm
+
+    with xr.open_dataset(tiedosto, decode_timedelta=False) as ds:
+        pr.tarkista_syötetiedosto(ds)
+        if aika is not None:
+            ds_t = ds.isel(time=aika).compute()
+            QQ = Q(ds_t).drop_vars(['xu', 'yv', 'zw_3d'])
+            uh_all, uv_all = pr.laske_pyörrenopeudet(ds_t, QQ, Qa=Qa, Qk=Qk)
+        else:
+            uh_all = np.array([])
+            uv_all = np.array([])
+            for t in tqdm(range(ds.time.size), desc='Lasketaan pyörrenopeudet'):
+                ds_t = ds.isel(time=t).compute()
+                QQ = Q(ds_t, verbose=False).drop_vars(['xu', 'yv', 'zw_3d'])
+                uh_t, uv_t = pr.laske_pyörrenopeudet(ds_t, QQ, Qa=Qa, Qk=Qk)
+                uh_all = np.concatenate([uh_all, uh_t])
+                uv_all = np.concatenate([uv_all, uv_t])
+
+    if uh_all.size == 0:
+        raise click.ClickException('Ei löytynyt yhtään pyörrettä annetuilla parametreilla.')
+
+    fig, ax = plt.subplots()
+    ax.hist(uh_all, bins='auto')
+    ax.set_xlabel('Pyörteen vaakanopeus (m/s)')
+    ax.set_ylabel('Lukumäärä')
+    fig.savefig(f'{tinimi}_uh.png', dpi=150)
+    plt.close(fig)
+
+    fig, ax = plt.subplots()
+    ax.hist(uv_all, bins='auto')
+    ax.set_xlabel('Pyörteen pystynopeus (m/s)')
+    ax.set_ylabel('Lukumäärä')
+    fig.savefig(f'{tinimi}_uv.png', dpi=150)
+    plt.close(fig)
+
+    fig, ax = plt.subplots()
+    h = ax.hist2d(uh_all, uv_all, bins=50)
+    fig.colorbar(h[3], ax=ax)
+    ax.set_xlabel('Pyörteen vaakanopeus (m/s)')
+    ax.set_ylabel('Pyörteen pystynopeus (m/s)')
+    fig.savefig(f'{tinimi}_2d.png', dpi=150)
+    plt.close(fig)
+
+    print(f'Kuvat tallennettu: {tinimi}_uh.png, {tinimi}_uv.png, {tinimi}_2d.png')
+
+
 if __name__ == '__main__':
     cli()

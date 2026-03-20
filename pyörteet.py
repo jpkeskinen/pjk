@@ -127,6 +127,43 @@ def laske_pyörremäärät(QQ, askel=0.1, kynnykset=None):
     return kynnykset, lkm
 
 
+def laske_pyörrenopeudet(ds, QD, Qa=0.5, Qk=1):
+    """Laskee pyörteiden keski-nopeudet (vaaka ja pysty).
+
+    Palauttaa tuple (uh, uv) numpy-taulukkoina, joissa kukin alkio
+    on yhden pyörteen hilapisteiden keskiarvo.
+    """
+    la, nf = label(xr.where(QD > Qa, 1, 0))
+    if nf == 0:
+        return np.array([]), np.array([])
+
+    dsuh = np.sqrt(ds['u'].interp(xu=ds.x)**2 + ds['v'].interp(yv=ds.y)**2)
+    dsuv = ds['w'].interp(zw_3d=ds.zu_3d)
+
+    labels = la.ravel()
+    mask = labels > 0
+    labels_m = labels[mask]
+
+    uh_field = dsuh.data.ravel()
+    uv_field = dsuv.data.ravel()
+    uh_m = uh_field[mask]
+    uv_m = uv_field[mask]
+
+    counts = np.bincount(labels_m)
+    uh_sum = np.bincount(labels_m, weights=uh_m)
+    uv_sum = np.bincount(labels_m, weights=uv_m)
+
+    uh = uh_sum[1:nf+1] / counts[1:nf+1]
+    uv = uv_sum[1:nf+1] / counts[1:nf+1]
+
+    if Qk > 1:
+        valid = counts[1:nf+1] >= Qk
+        uh = uh[valid]
+        uv = uv[valid]
+
+    return uh, uv
+
+
 def etsi_alueen_pyörteet(Pn, QD, alue):
     '''Etsii hakualueen sisällä olevat pyörteet.
 
