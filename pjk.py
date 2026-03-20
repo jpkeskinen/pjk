@@ -117,27 +117,36 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
                     Pn_i[Pn_i == pi] = rank_idx
                     Pxr_init = xr.DataArray(Pn_i, coords=QD.coords, dims=QD.dims).expand_dims('time')
 
-                    frames = [Pxr_init]
-                    Pxr_uusi = Pxr_init.copy()
-                    j, jatkuu = 1, True
-                    print(f'Seurataan pyörrettä {rank_idx}/{len(alue_pyörteet)}.')
-                    while j < ds.time.size and jatkuu:
-                        Pxr_uusi = pr.etsi_edellinen(ds, Pxr_uusi, rank_idx, -j,
-                                                     Q_koko=int(Qk / 5), debug=debug)
-                        if Pxr_uusi is None:
-                            jatkuu = False
-                        else:
-                            frames.append(Pxr_uusi)
-                            Pxr_uusi = frames[-1].copy()
-                            j += 1
-                    frames.reverse()
-                    Pxr = xr.concat(frames, dim='time')
-                    del frames
+                    frame_files = []
+                    try:
+                        fn0 = f'_vortex_{rank_idx}_t0.nc'
+                        Pxr_init.to_netcdf(fn0)
+                        frame_files.append(fn0)
 
-                    temp_nimi = f'_vortex_{rank_idx}.nc'
-                    Pxr.to_netcdf(temp_nimi)
-                    temp_tiedostot.append(temp_nimi)
-                    del Pxr
+                        Pxr_uusi = Pxr_init.copy()
+                        j, jatkuu = 1, True
+                        print(f'Seurataan pyörrettä {rank_idx}/{len(alue_pyörteet)}.')
+                        while j < ds.time.size and jatkuu:
+                            Pxr_uusi = pr.etsi_edellinen(ds, Pxr_uusi, rank_idx, -j,
+                                                         Q_koko=int(Qk / 5), debug=debug)
+                            if Pxr_uusi is None:
+                                jatkuu = False
+                            else:
+                                fn = f'_vortex_{rank_idx}_t{j}.nc'
+                                Pxr_uusi.to_netcdf(fn)
+                                frame_files.append(fn)
+                                j += 1
+
+                        temp_nimi = f'_vortex_{rank_idx}.nc'
+                        lazy = [xr.open_dataarray(f, chunks={}) for f in frame_files]
+                        xr.concat(lazy, dim='time').sortby('time').to_netcdf(temp_nimi)
+                        for la in lazy:
+                            la.close()
+                        temp_tiedostot.append(temp_nimi)
+                    finally:
+                        for f in frame_files:
+                            if os.path.exists(f):
+                                os.remove(f)
 
                 all_times_set = set()
                 for nimi in temp_tiedostot:
@@ -178,22 +187,34 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
             if debug:
                 Pxr.to_netcdf('P1.nc')
 
-            frames = [Pxr]
-            Pxr_uusi = Pxr.copy()
-            j, jatkuu = 1, True
-            print('Etsitään pyörteitä.')
-            while j < ds.time.size and jatkuu:
-                Pxr_uusi = pr.etsi_edellinen(
-                    ds, Pxr_uusi, pi, -j, Q_koko=int(Qk / 5), debug=debug)
-                if Pxr_uusi is None:
-                    jatkuu = False
-                else:
-                    frames.append(Pxr_uusi)
-                    Pxr_uusi = frames[-1].copy()
-                    j += 1
-            frames.reverse()
-            xr.concat(frames, dim='time').to_netcdf('P.nc')
-            del frames
+            frame_files = []
+            try:
+                fn0 = '_frame_t0.nc'
+                Pxr.to_netcdf(fn0)
+                frame_files.append(fn0)
+
+                Pxr_uusi = Pxr.copy()
+                j, jatkuu = 1, True
+                print('Etsitään pyörteitä.')
+                while j < ds.time.size and jatkuu:
+                    Pxr_uusi = pr.etsi_edellinen(
+                        ds, Pxr_uusi, pi, -j, Q_koko=int(Qk / 5), debug=debug)
+                    if Pxr_uusi is None:
+                        jatkuu = False
+                    else:
+                        fn = f'_frame_t{j}.nc'
+                        Pxr_uusi.to_netcdf(fn)
+                        frame_files.append(fn)
+                        j += 1
+
+                lazy = [xr.open_dataarray(f, chunks={}) for f in frame_files]
+                xr.concat(lazy, dim='time').sortby('time').to_netcdf('P.nc')
+                for la in lazy:
+                    la.close()
+            finally:
+                for f in frame_files:
+                    if os.path.exists(f):
+                        os.remove(f)
 
 if __name__ == '__main__':
     cli()
