@@ -112,20 +112,15 @@ def etsi_alueen_pyörteet(Pn, QD, alue):
     '''
     xmin, xmax, ymin, ymax, zmin, zmax = alue
 
-    alue_maski_xr = (
-        (QD.x >= xmin) & (QD.x <= xmax) &
-        (QD.y >= ymin) & (QD.y <= ymax) &
-        (QD.zu_3d >= zmin) & (QD.zu_3d <= zmax)
-    )
     Pn_xr = xr.DataArray(Pn, coords=QD.coords, dims=QD.dims)
+    Pn_alue = Pn_xr.sel(
+        x=slice(xmin, xmax),
+        y=slice(ymin, ymax),
+        zu_3d=slice(zmin, zmax)
+    ).values
 
-    nl = int(Pn.max())
-    qualifying = []
-    for i in range(1, nl + 1):
-        if np.any(((Pn_xr == i) & alue_maski_xr).values):
-            qualifying.append(i)
-
-    return qualifying
+    labels = np.unique(Pn_alue)
+    return [int(i) for i in labels if i > 0]
 
 
 def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_koko=100):
