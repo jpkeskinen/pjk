@@ -22,7 +22,7 @@ def cli():
 
 
 def _ratkaise_tiedostot(pids_tiedosto, data_tiedosto, nest):
-    """Palauttaa syötetiedostojen polut pesätunnisteella tai ilman."""
+    """Palauttaa syötetiedostojen polut sisäketunnisteella tai ilman."""
     suffix = f'_{nest}' if nest else ''
     if pids_tiedosto is None:
         pids_tiedosto = f'PIDS_STATIC{suffix}'
@@ -55,7 +55,7 @@ def topo3d_komento(pids_tiedosto, data_tiedosto, nest, tinimi):
 @click.argument('pids_tiedosto', default=None, required=False)
 @click.argument('data_tiedosto', default=None, required=False)
 @click.option('-n', '--nest', default=None, metavar='TUNNISTE',
-              help='Pesän tunniste; käyttää tiedostoja PIDS_STATIC_TUNNISTE ja DATA_3D_NETCDF_TUNNISTE')
+              help='Sisäkkeen tunniste; käyttää tiedostoja PIDS_STATIC_TUNNISTE ja DATA_3D_NETCDF_TUNNISTE')
 @click.option('-o', '--output', 'ladnimi', default='lad.nc', show_default=True,
               help='Tulostiedoston nimi')
 def lad3d_komento(pids_tiedosto, data_tiedosto, nest, ladnimi):
@@ -229,10 +229,10 @@ def pyörteet_lkm_komento(tiedosto, aika, askel, tinimi):
               help='Q-kriteerin kynnysarvo')
 @click.option('-k', '--qk', 'Qk', default=1, show_default=True,
               help='Pyörteen minimikoko hilapisteinä')
-@click.option('-o', '--output', 'tinimi', default='pyörteet_nopeudet', show_default=True,
+@click.option('-o', '--output', 'tinimi', default='pyörteet_nopeudet_hist', show_default=True,
               help='Tulostiedoston nimen etuliite')
 def pyörteet_nopeudet_komento(tiedosto, aika, Qa, Qk, tinimi):
-    """Laskee ja piirtää pyörteiden nopeudet Q-kriteerin avulla."""
+    """Laskee ja piirtää pyörteiden nopeuksien histogrammit."""
     import matplotlib.pyplot as plt
     from tqdm import tqdm
 
