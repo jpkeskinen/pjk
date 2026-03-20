@@ -1,7 +1,6 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 
-# Skripti tunnistaa pyörteet Q-kriteerin avulla ja laskee niiden
-# sijainnit ajan yli.
+# Pyörteiden tunnistus ja rata-analyysi Q-kriteerin avulla.
 
 # Jukka-Pekka Keskinen
 # 2026
@@ -10,7 +9,7 @@ import sys
 import xarray as xr
 import numpy as np
 from scipy.ndimage import label
-from pjk import Q
+from kentta import Q
 from tqdm import tqdm
 from dask.diagnostics import ProgressBar
 
@@ -50,12 +49,18 @@ def tarkista_syötetiedosto(ds):
 
 def harvennus(la, harvennus_koko):
     '''Harventaa merkittyjä pyörteitä. Harvennus_koko määrittää, kuinka
-    monta pistettä pyörteen pitää sisältää, jotta se säilyy.'''
-    
+    monta pistettä pyörteen pitää sisältää, jotta se säilyy.
+
+    Algoritmi: np.bincount laskee jokaisen tunnisteen esiintymismäärän
+    tasaisessa taulukossa ilman silmukkaa. Vertaamalla harvennus_kokoon
+    saadaan boolean-maski, jolla voidaan suoraan indeksoida la-taulukon
+    arvot ja ajaa label uudelleen vain hyväksytyille alueille.
+    '''
+
     kk = np.bincount(la.ravel())>harvennus_koko
     kk[0] = False # Taustaa ei lasketa
     la1, nf1 = label(kk[la])
-    
+
     return la1, nf1
 
 def sijainti_ja_nopeus(xrds, xrpi, pin):
@@ -69,7 +74,7 @@ def sijainti_ja_nopeus(xrds, xrpi, pin):
         uxk: np.array, pyörteen keskimääräinne sijainti (x,y,z).
         uvk: np.array, pyörteen keskimääräinen nopeus (u,v,w).
         uxma: np.array, pyörteen maksimi sijainti (x,y,z).
-        uxmi: np.array, pyörteen minimi sijainti (x,y,z).    
+        uxmi: np.array, pyörteen minimi sijainti (x,y,z).
     '''
 
     u_da = xrds['u']
@@ -126,17 +131,24 @@ def etsi_alueen_pyörteet(Pn, QD, alue):
 def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_koko=100):
     '''Etsii edeltävästä aika-askeleesta vastaavaan pyörteen.
 
+    Algoritmi (kaksiaskelinen ennuste ja sovitus):
+      1. Advektoi nykyinen pyörre taaksepäin puoli dt:tä ennustamaan uusi
+         keskipiste (xk1). Tämä antaa odotetun sijainnin edellisessä
+         aika-askeleessa.
+      2. Käy läpi kaikki edellisen aika-askeleen Q-pyörteet ja advektoi
+         jokainen eteen päin puoli dt:tä (xk2). Valitaan pyörre, jonka
+         xk2 on lähinnä xk1:tä.
+
     Args:
         ds_palm: xarray Dataset, alkuperäinen Palm-tiedosto (häkkilevyt).
         ds_pyörre: xarray DataArray, joka sisältää indeksoidut pyörteet.
         i_pyörre: int, pyörteen indeksi, jota seurataan.
         aika: int, aika-askeleen indeksi, josta etsitään edeltävää pyörrettä.
-
     '''
 
     # Aika-askel
     dt = ds_palm.time.isel(time=aika).data - ds_palm.time.isel(time=(aika-1)).data
-    
+
     # Lasketaan puolivälisijainti taaksepäin
     mask  = ds_pyörre.squeeze() == i_pyörre
     x_min = float(ds_pyörre.x.where(mask.any(('y', 'zu_3d'))).min(skipna=True))
@@ -164,12 +176,12 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
     xmi1 = xmi0 - 0.5*vk0*dt
 
     xd = xma1 - xmi1
-        
+
     del xk0
     del xma0
     del xmi0
     del vk0
-  
+
     # Katsotaan minne edeltävän aika-askeleen pyörteet päätyvät
     with ProgressBar(dt=1.0):
         ds_alue = ds_palm.isel(time=(aika-1)).sel(
@@ -181,8 +193,8 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
         if ds_alue.sizes.get(dim, 0) < 2:
             print('Pyörre on saavuttanut toimialueen reunan, seuranta pysähtyy.')
             return None
-    QD = Q(ds_alue).drop_vars(['xu','yv','zw_3d'])    
-    Pnk, _ = label(xr.where(QD>Qa,1,0))    
+    QD = Q(ds_alue).drop_vars(['xu','yv','zw_3d'])
+    Pnk, _ = label(xr.where(QD>Qa,1,0))
     Pn, Pl = harvennus(Pnk, max(1,int(Q_koko)))
     ds_pyörre2 = xr.DataArray(Pn,coords=QD.coords,dims=QD.dims).expand_dims('time')
     if debug:
@@ -203,7 +215,7 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
             print(f'Pyörre {i}: sijainti {xk2}, etäisyys odotettuun {et}')
         if et < etmin:
             etmin = et
-            i_pyörre2 = i    
+            i_pyörre2 = i
 
     if not np.isnan(i_pyörre2):
         Pn[Pn!=i_pyörre2] = 0
@@ -213,11 +225,8 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
             ds_pyörre3.to_netcdf('P3.nc')
             print(f'Valittu pyörre {i_pyörre2}')
 
-
         return ds_pyörre3
-        
+
     else:
         print('Ei löytynyt pyörrettä, joka olisi ollut lähellä odotettua sijaintia.')
         return None
-        
-    
