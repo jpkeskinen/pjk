@@ -21,6 +21,53 @@ def cli():
     pass
 
 
+def _kirjoita_kehykset(aika_tiedostot, output, spatial_dims, spatial_coords):
+    """Yhdistää aika-askeltiedostot tulostiedostoksi yksi aika-askel kerrallaan.
+
+    aika_tiedostot: dict {aika_arvo: [tiedostopolku, ...]}
+    spatial_dims: listan ulostulotiedoston ulottuvuuksien nimet
+    spatial_coords: dict {ulottuvuuden_nimi: koordinaattitaulukko}
+    Kustakin ajanhetkestä ladataan kehykset ja otetaan np.maximum.
+    """
+    import netCDF4
+    all_times = sorted(aika_tiedostot.keys())
+    spatial_shape = tuple(len(spatial_coords[d]) for d in spatial_dims)
+
+    coord_idx = {}
+    for d in spatial_dims:
+        coord_idx[d] = {float(v): i for i, v in enumerate(spatial_coords[d])}
+
+    first_file = aika_tiedostot[all_times[0]][0]
+    with xr.open_dataarray(first_file, chunks={}) as sample:
+        dtype = sample.dtype
+
+    with netCDF4.Dataset(output, 'w', format='NETCDF4') as nc:
+        nc.createDimension('time', len(all_times))
+        time_var = nc.createVariable('time', 'f8', ('time',))
+        for name in spatial_dims:
+            values = spatial_coords[name]
+            nc.createDimension(name, len(values))
+            nc.createVariable(name, 'f8', (name,))[:] = values
+        data_var = nc.createVariable(
+            '__xarray_dataarray_variable__', dtype,
+            ('time',) + tuple(spatial_dims), fill_value=False)
+        for i, t in enumerate(all_times):
+            result = np.zeros(spatial_shape, dtype=dtype)
+            for fn in aika_tiedostot[t]:
+                with xr.open_dataarray(fn) as da:
+                    vals = da.values[0]
+                    if vals.shape == spatial_shape:
+                        np.maximum(result, vals, out=result)
+                    else:
+                        idx = [np.array([coord_idx[d][float(v)]
+                               for v in da.coords[d].values])
+                               for d in spatial_dims]
+                        mesh = np.ix_(*idx)
+                        result[mesh] = np.maximum(result[mesh], vals)
+            time_var[i] = t
+            data_var[i] = result
+
+
 def _ratkaise_tiedostot(pids_tiedosto, data_tiedosto, nest):
     """Palauttaa syötetiedostojen polut pesätunnisteella tai ilman."""
     suffix = f'_{nest}' if nest else ''
@@ -109,7 +156,9 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
             if debug:
                 xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).to_netcdf('P0.nc')
 
+            from collections import defaultdict
             temp_tiedostot = []
+            aika_ryhmät = defaultdict(list)
             try:
                 for rank_idx, pi in enumerate(alue_pyörteet, start=1):
                     Pn_i = Pn.copy()
@@ -117,51 +166,30 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
                     Pn_i[Pn_i == pi] = rank_idx
                     Pxr_init = xr.DataArray(Pn_i, coords=QD.coords, dims=QD.dims).expand_dims('time')
 
-                    frame_files = []
-                    try:
-                        fn0 = f'_vortex_{rank_idx}_t0.nc'
-                        Pxr_init.to_netcdf(fn0)
-                        frame_files.append(fn0)
+                    fn0 = f'_vortex_{rank_idx}_t0.nc'
+                    Pxr_init.to_netcdf(fn0)
+                    temp_tiedostot.append(fn0)
+                    aika_ryhmät[float(Pxr_init.time.values[0])].append(fn0)
 
-                        Pxr_uusi = Pxr_init.copy()
-                        j, jatkuu = 1, True
-                        print(f'Seurataan pyörrettä {rank_idx}/{len(alue_pyörteet)}.')
-                        while j < ds.time.size and jatkuu:
-                            Pxr_uusi = pr.etsi_edellinen(ds, Pxr_uusi, rank_idx, -j,
-                                                         Q_koko=int(Qk / 5), debug=debug)
-                            if Pxr_uusi is None:
-                                jatkuu = False
-                            else:
-                                fn = f'_vortex_{rank_idx}_t{j}.nc'
-                                Pxr_uusi.to_netcdf(fn)
-                                frame_files.append(fn)
-                                j += 1
+                    Pxr_uusi = Pxr_init.copy()
+                    del Pxr_init
+                    j, jatkuu = 1, True
+                    print(f'Seurataan pyörrettä {rank_idx}/{len(alue_pyörteet)}.')
+                    while j < ds.time.size and jatkuu:
+                        Pxr_uusi = pr.etsi_edellinen(ds, Pxr_uusi, rank_idx, -j,
+                                                     Q_koko=int(Qk / 5), debug=debug)
+                        if Pxr_uusi is None:
+                            jatkuu = False
+                        else:
+                            fn = f'_vortex_{rank_idx}_t{j}.nc'
+                            Pxr_uusi.to_netcdf(fn)
+                            temp_tiedostot.append(fn)
+                            aika_ryhmät[float(Pxr_uusi.time.values[0])].append(fn)
+                            j += 1
 
-                        temp_nimi = f'_vortex_{rank_idx}.nc'
-                        lazy = [xr.open_dataarray(f, chunks={}) for f in frame_files]
-                        xr.concat(lazy, dim='time').sortby('time').to_netcdf(temp_nimi)
-                        for la in lazy:
-                            la.close()
-                        temp_tiedostot.append(temp_nimi)
-                    finally:
-                        for f in frame_files:
-                            if os.path.exists(f):
-                                os.remove(f)
-
-                all_times_set = set()
-                for nimi in temp_tiedostot:
-                    with xr.open_dataarray(nimi) as da:
-                        all_times_set.update(float(t) for t in da.time.values)
-                all_times = sorted(all_times_set)
-
-                lazy_arrays = [
-                    xr.open_dataarray(nimi).reindex(time=all_times, fill_value=0)
-                    for nimi in temp_tiedostot
-                ]
-                combined = xr.concat(lazy_arrays, dim='vortex').max(dim='vortex')
-                combined.to_netcdf('P.nc')
-                for la in lazy_arrays:
-                    la.close()
+                sp_dims = list(QD.dims)
+                sp_coords = {d: QD.coords[d].values for d in sp_dims}
+                _kirjoita_kehykset(aika_ryhmät, 'P.nc', sp_dims, sp_coords)
             finally:
                 for nimi in temp_tiedostot:
                     if os.path.exists(nimi):
@@ -188,12 +216,15 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
                 Pxr.to_netcdf('P1.nc')
 
             frame_files = []
+            aika_tiedostot = {}
             try:
                 fn0 = '_frame_t0.nc'
                 Pxr.to_netcdf(fn0)
                 frame_files.append(fn0)
+                aika_tiedostot[float(Pxr.time.values[0])] = [fn0]
 
                 Pxr_uusi = Pxr.copy()
+                del Pxr
                 j, jatkuu = 1, True
                 print('Etsitään pyörteitä.')
                 while j < ds.time.size and jatkuu:
@@ -205,12 +236,12 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
                         fn = f'_frame_t{j}.nc'
                         Pxr_uusi.to_netcdf(fn)
                         frame_files.append(fn)
+                        aika_tiedostot[float(Pxr_uusi.time.values[0])] = [fn]
                         j += 1
 
-                lazy = [xr.open_dataarray(f, chunks={}) for f in frame_files]
-                xr.concat(lazy, dim='time').sortby('time').to_netcdf('P.nc')
-                for la in lazy:
-                    la.close()
+                sp_dims = list(QD.dims)
+                sp_coords = {d: QD.coords[d].values for d in sp_dims}
+                _kirjoita_kehykset(aika_tiedostot, 'P.nc', sp_dims, sp_coords)
             finally:
                 for f in frame_files:
                     if os.path.exists(f):
