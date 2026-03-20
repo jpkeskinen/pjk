@@ -9,14 +9,15 @@ import numpy as np
 import xarray as xr
 
 
-def Q(ds):
+def Q(ds, verbose=True):
     '''Laskee Palm-kentästä Q-kriteerin.
 
     Q = −½(SᵢⱼSᵢⱼ − ΩᵢⱼΩᵢⱼ), missä S on venymänopeustensori ja
     Ω pyörimisnopeustensori. Positiivinen Q merkitsee pyörrevyöhykettä.
     '''
 
-    print('Lasketaan Q.')
+    if verbose:
+        print('Lasketaan Q.')
     qda = -0.5*( ds['u'].differentiate('xu').interp(xu=ds.x)**2
                  + ds['v'].differentiate('yv').interp(yv=ds.y)**2
                  + ds['w'].differentiate('zw_3d').interp(zw_3d=ds.zu_3d)**2

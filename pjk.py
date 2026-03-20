@@ -184,6 +184,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
 def pyörteet_lkm_komento(tiedosto, aika, askel, tinimi):
     """Laskee ja piirtää pyörteiden lukumäärän Q-kynnysarvon funktiona."""
     import matplotlib.pyplot as plt
+    from tqdm import tqdm
 
     with xr.open_dataset(tiedosto, decode_timedelta=False) as ds:
         pr.tarkista_syötetiedosto(ds)
@@ -193,17 +194,15 @@ def pyörteet_lkm_komento(tiedosto, aika, askel, tinimi):
             kynnykset, lkm = pr.laske_pyörremäärät(QQ, askel=askel)
             kaikki_lkm = None
         else:
-            print('Etsitään Q-maksimi kaikista aika-askeleista.')
             q_max = max(
-                float(Q(ds.isel(time=t).compute()).max())
-                for t in range(ds.time.size)
+                float(Q(ds.isel(time=t).compute(), verbose=False).max())
+                for t in tqdm(range(ds.time.size), desc='Etsitään Q-maksimi')
             )
             kynnykset = np.arange(0, q_max, askel)
             kaikki_lkm = []
-            for t in range(ds.time.size):
-                print(f'Aika-askel {t+1}/{ds.time.size}')
+            for t in tqdm(range(ds.time.size), desc='Lasketaan pyörremäärät'):
                 ds_t = ds.isel(time=t).compute()
-                QQ = Q(ds_t).drop_vars(['xu', 'yv', 'zw_3d'])
+                QQ = Q(ds_t, verbose=False).drop_vars(['xu', 'yv', 'zw_3d'])
                 _, lkm_t = pr.laske_pyörremäärät(QQ, kynnykset=kynnykset)
                 kaikki_lkm.append(lkm_t)
             kaikki_lkm = np.array(kaikki_lkm)
