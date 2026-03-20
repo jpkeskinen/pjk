@@ -104,6 +104,27 @@ def sijainti_ja_nopeus(xrds, xrpi, pin):
     return uxk, uxma, uxmi, uvk
 
 
+def laske_pyörremäärät(QQ, askel=0.1):
+    '''Laskee pyörteiden lukumäärän eri Q-kynnysarvoilla.
+
+    Args:
+        QQ: xarray DataArray, Q-kriteerikentttä.
+        askel: float, kynnysarvon askel.
+
+    Returns:
+        kynnykset: numpy array, Q-kynnysarvot.
+        lkm: numpy array, pyörteiden lukumäärät kullakin kynnysarvolla.
+    '''
+    q_max = float(QQ.max())
+    kynnykset = np.arange(0, q_max, askel)
+    lkm = np.zeros(len(kynnykset), dtype=int)
+    QQ_np = QQ.values
+    for i, qa in enumerate(kynnykset):
+        _, n = label(QQ_np > qa)
+        lkm[i] = n
+    return kynnykset, lkm
+
+
 def etsi_alueen_pyörteet(Pn, QD, alue):
     '''Etsii hakualueen sisällä olevat pyörteet.
 

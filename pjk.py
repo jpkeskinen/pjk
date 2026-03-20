@@ -173,5 +173,34 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
 
             Pxr.to_netcdf('P.nc')
 
+@cli.command('pyörteet-lkm')
+@click.argument('tiedosto', type=click.Path(exists=True))
+@click.option('-a', '--aika', default=-1, show_default=True,
+              help='Aika-askeleen indeksi (default: viimeinen)')
+@click.option('--askel', default=0.1, show_default=True,
+              help='Q-kynnysarvon askel')
+@click.option('-o', '--output', 'tinimi', default='pyörteet_lkm.png', show_default=True,
+              help='Tulostiedoston nimi')
+def pyörteet_lkm_komento(tiedosto, aika, askel, tinimi):
+    """Laskee ja piirtää pyörteiden lukumäärän Q-kynnysarvon funktiona."""
+    import matplotlib.pyplot as plt
+
+    with xr.open_dataset(tiedosto, decode_timedelta=False) as ds:
+        pr.tarkista_syötetiedosto(ds)
+        ds_t = ds.isel(time=aika).compute()
+
+    QQ = Q(ds_t).drop_vars(['xu', 'yv', 'zw_3d'])
+    kynnykset, lkm = pr.laske_pyörremäärät(QQ, askel=askel)
+
+    fig, ax = plt.subplots()
+    ax.plot(kynnykset, lkm)
+    ax.set_xlabel('Q-kynnysarvo')
+    ax.set_ylabel('Pyörteiden lukumäärä')
+    ax.set_title('Pyörteiden lukumäärä Q-kynnysarvon funktiona')
+    fig.savefig(tinimi, dpi=150)
+    plt.close(fig)
+    print(f'Kuva tallennettu: {tinimi}')
+
+
 if __name__ == '__main__':
     cli()
