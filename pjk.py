@@ -12,6 +12,7 @@ import xarray as xr
 def Q(ds):
     '''Laskee Palm-kentästä Q-kriteerin.'''
 
+    print('Lasketaan Q.')
     qda = -0.5*( ds['u'].differentiate('xu').interp(xu=ds.x)**2
                  + ds['v'].differentiate('yv').interp(yv=ds.y)**2
                  + ds['w'].differentiate('zw_3d').interp(zw_3d=ds.zu_3d)**2
@@ -249,6 +250,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
         print(f'Aika-askel: {ds.time.isel(time=-1).data - ds.time.isel(time=-2).data:.1f} s')
 
         with ProgressBar(dt=1.0):
+            print('Ladataan viimeinen aika-askel.')
             ds_init = ds.isel(time=-1).compute()
         QD = Q(ds_init).drop_vars(['xu', 'yv', 'zw_3d'])
         Pnk, _ = label(xr.where(QD > Qa, 1, 0))
@@ -256,6 +258,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
 
         if alue is not None:
             # Aluetila: seurataan kaikkia hakualueen pyörteitä
+            print('Etsitään pyörteitä hakualueelta.')
             alue_pyörteet = pr.etsi_alueen_pyörteet(Pn, QD, alue)
             print(f'Löydettiin {len(alue_pyörteet)} pyörrettä hakualueelta.')
             if not alue_pyörteet:
