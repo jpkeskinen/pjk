@@ -131,7 +131,9 @@ def lad3d_komento(pids_tiedosto, data_tiedosto, nest, ladnimi):
               help='Tallenna välivaiheet tiedostoihin P0.nc–P3.nc')
 @click.option('--alue', nargs=6, type=float, default=None, metavar='XMIN XMAX YMIN YMAX ZMIN ZMAX',
               help='Seurattavien pyörteiden hakualue koordinaatteina')
-def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
+@click.option('-o', '--output', 'output', default='pyörteet.nc', show_default=True,
+              help='Tulostiedoston nimi')
+def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output):
     """Tunnistaa pyörteet Q-kriteerin avulla ja seuraa niiden ratoja ajassa taaksepäin."""
     import os, sys, xarray as xr, numpy as np
     from scipy.ndimage import label
@@ -193,7 +195,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
 
                 sp_dims = list(QD.dims)
                 sp_coords = {d: QD.coords[d].values for d in sp_dims}
-                _kirjoita_kehykset(aika_ryhmät, 'P.nc', sp_dims, sp_coords)
+                _kirjoita_kehykset(aika_ryhmät, output, sp_dims, sp_coords)
             finally:
                 for nimi in temp_tiedostot:
                     if os.path.exists(nimi):
@@ -245,7 +247,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue):
 
                 sp_dims = list(QD.dims)
                 sp_coords = {d: QD.coords[d].values for d in sp_dims}
-                _kirjoita_kehykset(aika_tiedostot, 'P.nc', sp_dims, sp_coords)
+                _kirjoita_kehykset(aika_tiedostot, output, sp_dims, sp_coords)
             finally:
                 for f in frame_files:
                     if os.path.exists(f):
