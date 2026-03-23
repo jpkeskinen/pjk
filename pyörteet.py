@@ -206,7 +206,7 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
         yv=xr.DataArray(ds_alue.y.values, dims='y'),
         zw_3d=xr.DataArray(ds_alue.zu_3d.values, dims='zu_3d')
     )
-    for i in tqdm(range(1,Pl+1), desc=f'Aika-askel {aika-1}'):
+    for i in tqdm(range(1,Pl+1), desc=f'Aika-askel {aika-1}', delay=5):
         xk0, xma0, xmi0, vk0 = sijainti_ja_nopeus(ds_interpoloitup, ds_pyörre2, i)
         # Puolivälisijainti eteen päin
         xk2 = xk0 + 0.5*vk0*dt
