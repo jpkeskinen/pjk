@@ -162,6 +162,10 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
         y=slice(y_min, y_max), yv=slice(y_min, y_max),
         zu_3d=slice(z_min, z_max), zw_3d=slice(z_min, z_max)
     ).compute()
+    for dim in ('x', 'xu', 'y', 'yv', 'zu_3d', 'zw_3d'):
+        if ds_sub_stag.sizes.get(dim, 0) < 2:
+            print('Pyörre on saavuttanut toimialueen reunan, seuranta pysähtyy.')
+            return None
     dsi_sub = xr.Dataset({v: ds_sub_stag[v].reset_coords(drop=True) for v in ['u', 'v', 'w']}).interp(
         xu=xr.DataArray(ds_sub_stag.x.values, dims='x'),
         yv=xr.DataArray(ds_sub_stag.y.values, dims='y'),
