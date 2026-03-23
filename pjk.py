@@ -44,6 +44,10 @@ def _kirjoita_kehykset(aika_tiedostot, output, spatial_dims, spatial_coords):
     with netCDF4.Dataset(output, 'w', format='NETCDF4') as nc:
         nc.createDimension('time', len(all_times))
         time_var = nc.createVariable('time', 'f8', ('time',))
+        time_var.axis = 'T'
+        time_var.units = 'seconds'
+        time_var.long_name = 'time'
+        time_var.standard_name = 'time'
         for name in spatial_dims:
             values = spatial_coords[name]
             nc.createDimension(name, len(values))
