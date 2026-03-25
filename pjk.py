@@ -38,7 +38,7 @@ def _kirjoita_kehykset(aika_tiedostot, output, spatial_dims, spatial_coords):
         coord_idx[d] = {float(v): i for i, v in enumerate(spatial_coords[d])}
 
     first_file = aika_tiedostot[all_times[0]][0]
-    with xr.open_dataarray(first_file, chunks={}) as sample:
+    with xr.open_dataarray(first_file, chunks={}, decode_timedelta=False) as sample:
         dtype = sample.dtype
 
     with netCDF4.Dataset(output, 'w', format='NETCDF4') as nc:
@@ -58,7 +58,7 @@ def _kirjoita_kehykset(aika_tiedostot, output, spatial_dims, spatial_coords):
         for i, t in enumerate(all_times):
             result = np.zeros(spatial_shape, dtype=dtype)
             for fn in aika_tiedostot[t]:
-                with xr.open_dataarray(fn) as da:
+                with xr.open_dataarray(fn, decode_timedelta=False) as da:
                     vals = da.values[0]
                     if vals.shape == spatial_shape:
                         np.maximum(result, vals, out=result)
