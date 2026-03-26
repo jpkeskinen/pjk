@@ -130,8 +130,8 @@ def lad3d_komento(pids_tiedosto, data_tiedosto, nest, ladnimi):
               help='Q-kriteerin kynnysarvo')
 @click.option('-k', '--qk', 'Qk', default=100, show_default=True,
               help='Pyörteen minimikoko hilapisteinä')
-@click.option('-p', '--pyorre', 'pyörre_sija', default=10, show_default=True,
-              help='Seurattavan pyörteen kokojärjestysnumero, 1=suurin')
+@click.option('-p', '--pyorre', 'pyörre_sija', default=None, type=int,
+              help='Seurattavan pyörteen kokojärjestysnumero, 1=suurin (oletus: 10; --alue-tilassa: paikallinen järjestys)')
 @click.option('-d', '--debug', is_flag=True,
               help='Tallenna välivaiheet tiedostoihin P0.nc–P3.nc')
 @click.option('--alue', nargs=6, type=float, default=None, metavar='XMIN XMAX YMIN YMAX ZMIN ZMAX',
@@ -146,8 +146,8 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
     from scipy.ndimage import label
     from dask.diagnostics import ProgressBar
 
-    if ominaisuudet and alue is not None:
-        raise click.UsageError('--ominaisuudet toimii vain yksittäisen pyörteen tilassa (ilman --alue).')
+    if ominaisuudet and alue is not None and pyörre_sija is None:
+        raise click.UsageError('--ominaisuudet toimii vain yksittäisen pyörteen tilassa (ilman --alue tai --alue -p yhdistelmällä).')
 
     with xr.open_dataset(tiedosto, decode_timedelta=False, chunks={'time': 1}) as dss:
         pr.tarkista_syötetiedosto(dss)
@@ -162,7 +162,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
         Pnk, _ = label(xr.where(QD > Qa, 1, 0))
         Pn, Pl = pr.harvennus(Pnk, Qk)
 
-        if alue is not None:
+        if alue is not None and pyörre_sija is None:
             # Aluetila: seurataan kaikkia hakualueen pyörteitä
             print('Etsitään pyörteitä hakualueelta.')
             alue_pyörteet = pr.etsi_alueen_pyörteet(Pn, QD, alue)
@@ -213,17 +213,35 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
 
         else:
             # Yksittäisen pyörteen tila
+            if pyörre_sija is None:
+                pyörre_sija = 10
             if pyörre_sija < 1:
                 raise click.BadParameter('täytyy olla vähintään 1.', param_hint="'-p'")
-            if pyörre_sija > Pl:
-                raise click.ClickException(
-                    f'--pyörre={pyörre_sija}, mutta löytyi vain {Pl} pyörrettä '
-                    f'(Qa={Qa}, Qk={Qk}).')
-            pilkm = np.zeros(Pl)
-            for i in range(1, Pl + 1):
-                pilkm[i - 1] = np.count_nonzero(Pn == i)
-            pi = np.argmax(pilkm == np.sort(pilkm)[-pyörre_sija]) + 1
-            print(f'Valittu pyörre: kokosija {pyörre_sija}/{Pl}, koko {int(pilkm[pi-1])} hilapistettä.')
+
+            if alue is not None:
+                # Valitaan pyörre paikallisen kokosijan mukaan hakualueelta
+                print('Etsitään pyörteitä hakualueelta.')
+                alue_pyörteet = pr.etsi_alueen_pyörteet(Pn, QD, alue)
+                if not alue_pyörteet:
+                    raise click.ClickException('Hakualueelta ei löytynyt pyörteitä.')
+                koot = sorted([(p, int(np.count_nonzero(Pn == p))) for p in alue_pyörteet],
+                              key=lambda x: -x[1])
+                if pyörre_sija > len(koot):
+                    raise click.ClickException(
+                        f'--pyörre={pyörre_sija}, mutta hakualueelta löytyi vain {len(koot)} pyörrettä '
+                        f'(Qa={Qa}, Qk={Qk}).')
+                pi, pikoko = koot[pyörre_sija - 1]
+                print(f'Valittu pyörre: hakualueen kokosija {pyörre_sija}/{len(koot)}, koko {pikoko} hilapistettä.')
+            else:
+                if pyörre_sija > Pl:
+                    raise click.ClickException(
+                        f'--pyörre={pyörre_sija}, mutta löytyi vain {Pl} pyörrettä '
+                        f'(Qa={Qa}, Qk={Qk}).')
+                pilkm = np.zeros(Pl)
+                for i in range(1, Pl + 1):
+                    pilkm[i - 1] = np.count_nonzero(Pn == i)
+                pi = np.argmax(pilkm == np.sort(pilkm)[-pyörre_sija]) + 1
+                print(f'Valittu pyörre: kokosija {pyörre_sija}/{Pl}, koko {int(pilkm[pi-1])} hilapistettä.')
             if debug:
                 xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).rename('pyörre').to_netcdf('P0.nc')
             Pn[Pn != pi] = 0
