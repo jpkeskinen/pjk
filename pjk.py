@@ -8,6 +8,7 @@
 import click
 import numpy as np
 import xarray as xr
+from datetime import datetime
 
 from kentta import Q
 from geometria import topo3d, lad3d
@@ -21,7 +22,7 @@ def cli():
     pass
 
 
-def _kirjoita_kehykset(aika_tiedostot, output, spatial_dims, spatial_coords, varnimi='__xarray_dataarray_variable__'):
+def _kirjoita_kehykset(aika_tiedostot, output, spatial_dims, spatial_coords, varnimi='__xarray_dataarray_variable__', attrs=None):
     """Yhdistää aika-askeltiedostot tulostiedostoksi yksi aika-askel kerrallaan.
 
     aika_tiedostot: dict {aika_arvo: [tiedostopolku, ...]}
@@ -42,6 +43,10 @@ def _kirjoita_kehykset(aika_tiedostot, output, spatial_dims, spatial_coords, var
         dtype = sample.dtype
 
     with netCDF4.Dataset(output, 'w', format='NETCDF4') as nc:
+        nc.creation_time = datetime.now().isoformat()
+        if attrs:
+            for key, value in attrs.items():
+                setattr(nc, key, value)
         nc.createDimension('time', len(all_times))
         time_var = nc.createVariable('time', 'f8', ('time',))
         time_var.axis = 'T'
@@ -200,7 +205,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
 
                 sp_dims = list(QD.dims)
                 sp_coords = {d: QD.coords[d].values for d in sp_dims}
-                _kirjoita_kehykset(aika_ryhmät, output, sp_dims, sp_coords, varnimi='pyörre')
+                _kirjoita_kehykset(aika_ryhmät, output, sp_dims, sp_coords, varnimi='pyörre', attrs={'Qa': Qa, 'Qk': Qk})
             finally:
                 for nimi in temp_tiedostot:
                     if os.path.exists(nimi):
@@ -270,7 +275,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
 
                 sp_dims = list(QD.dims)
                 sp_coords = {d: QD.coords[d].values for d in sp_dims}
-                _kirjoita_kehykset(aika_tiedostot, output, sp_dims, sp_coords, varnimi='pyörre')
+                _kirjoita_kehykset(aika_tiedostot, output, sp_dims, sp_coords, varnimi='pyörre', attrs={'Qa': Qa, 'Qk': Qk})
 
                 if ominaisuudet and ominaisuus_lista:
                     ominaisuus_lista.sort(key=lambda d: d['aika'])

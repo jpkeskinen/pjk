@@ -7,6 +7,7 @@
 
 import numpy as np
 import xarray as xr
+from datetime import datetime
 
 
 def topo3d(dspids, dsdata, tinimi=None):
@@ -33,7 +34,9 @@ def topo3d(dspids, dsdata, tinimi=None):
     topo = (th < tz).astype('float32').transpose('zu_3d', 'y', 'x').rename('topo')
 
     if tinimi is not None:
-        topo.to_netcdf(tinimi)
+        ds = topo.to_dataset()
+        ds.attrs['creation_time'] = datetime.now().isoformat()
+        ds.to_netcdf(tinimi)
 
     return topo
 
@@ -96,6 +99,8 @@ def lad3d(dspids, dsdata, ladnimi=None):
     lad = xr.DataArray(lad_np, coords=lad.coords, dims=lad.dims).rename('lad')
 
     if ladnimi is not None:
-        lad.to_netcdf(ladnimi)
+        ds = lad.to_dataset()
+        ds.attrs['creation_time'] = datetime.now().isoformat()
+        ds.to_netcdf(ladnimi)
 
     return lad
