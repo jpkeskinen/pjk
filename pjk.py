@@ -188,7 +188,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                     print(f'Seurataan pyörrettä {rank_idx}/{len(alue_pyörteet)}.')
                     while j < ds.time.size and jatkuu:
                         Pxr_uusi = pr.etsi_edellinen(ds, Pxr_uusi, rank_idx, -j,
-                                                     Q_koko=int(Qk / 5), Qa=Qa debug=debug)
+                                                     Q_koko=int(Qk / 5), Qa=Qa, debug=debug)
                         if Pxr_uusi is None:
                             jatkuu = False
                         else:
