@@ -133,11 +133,16 @@ def lad3d_komento(pids_tiedosto, data_tiedosto, nest, ladnimi):
               help='Seurattavien pyörteiden hakualue koordinaatteina')
 @click.option('-o', '--output', 'output', default='pyörteet.nc', show_default=True,
               help='Tulostiedoston nimi')
-def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output):
+@click.option('-m', '--ominaisuudet', is_flag=True,
+              help='Laske ja piirrä pyörteen geometriset ominaisuudet ajassa (vain -p-tilassa).')
+def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output, ominaisuudet):
     """Tunnistaa pyörteet Q-kriteerin avulla ja seuraa niiden ratoja ajassa taaksepäin."""
     import os, sys, xarray as xr, numpy as np
     from scipy.ndimage import label
     from dask.diagnostics import ProgressBar
+
+    if ominaisuudet and alue is not None:
+        raise click.UsageError('--ominaisuudet toimii vain yksittäisen pyörteen tilassa (ilman --alue).')
 
     with xr.open_dataset(tiedosto, decode_timedelta=False, chunks={'time': 1}) as dss:
         pr.tarkista_syötetiedosto(dss)
@@ -221,6 +226,11 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output)
             if debug:
                 Pxr.to_netcdf('P1.nc')
 
+            if ominaisuudet:
+                ominaisuus_lista = []
+                dx = float(QD.coords['x'].values[1] - QD.coords['x'].values[0])
+                dy = float(QD.coords['y'].values[1] - QD.coords['y'].values[0])
+
             frame_files = []
             aika_tiedostot = {}
             try:
@@ -228,6 +238,13 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output)
                 Pxr.to_netcdf(fn0)
                 frame_files.append(fn0)
                 aika_tiedostot[float(Pxr.time.values[0])] = [fn0]
+
+                if ominaisuudet:
+                    maski = (Pxr.squeeze().values == pi).astype(bool)
+                    zu = Pxr.coords['zu_3d'].values
+                    omn = pr.laske_pyörteen_ominaisuudet(maski, dx, dy, zu)
+                    omn['aika'] = float(Pxr.time.values[0])
+                    ominaisuus_lista.append(omn)
 
                 Pxr_uusi = Pxr.copy()
                 del Pxr
@@ -243,11 +260,22 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output)
                         Pxr_uusi.to_netcdf(fn)
                         frame_files.append(fn)
                         aika_tiedostot[float(Pxr_uusi.time.values[0])] = [fn]
+                        if ominaisuudet:
+                            maski = (Pxr_uusi.squeeze().values == pi).astype(bool)
+                            zu = Pxr_uusi.coords['zu_3d'].values
+                            omn = pr.laske_pyörteen_ominaisuudet(maski, dx, dy, zu)
+                            omn['aika'] = float(Pxr_uusi.time.values[0])
+                            ominaisuus_lista.append(omn)
                         j += 1
 
                 sp_dims = list(QD.dims)
                 sp_coords = {d: QD.coords[d].values for d in sp_dims}
                 _kirjoita_kehykset(aika_tiedostot, output, sp_dims, sp_coords)
+
+                if ominaisuudet and ominaisuus_lista:
+                    ominaisuus_lista.sort(key=lambda d: d['aika'])
+                    omn_kuva = output.replace('.nc', '') + '_ominaisuudet.png'
+                    pr.piirra_ominaisuudet(ominaisuus_lista, omn_kuva)
             finally:
                 for f in frame_files:
                     if os.path.exists(f):
