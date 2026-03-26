@@ -21,7 +21,7 @@ def cli():
     pass
 
 
-def _kirjoita_kehykset(aika_tiedostot, output, spatial_dims, spatial_coords):
+def _kirjoita_kehykset(aika_tiedostot, output, spatial_dims, spatial_coords, varnimi='__xarray_dataarray_variable__'):
     """Yhdistää aika-askeltiedostot tulostiedostoksi yksi aika-askel kerrallaan.
 
     aika_tiedostot: dict {aika_arvo: [tiedostopolku, ...]}
@@ -53,7 +53,7 @@ def _kirjoita_kehykset(aika_tiedostot, output, spatial_dims, spatial_coords):
             nc.createDimension(name, len(values))
             nc.createVariable(name, 'f8', (name,))[:] = values
         data_var = nc.createVariable(
-            '__xarray_dataarray_variable__', dtype,
+            varnimi, dtype,
             ('time',) + tuple(spatial_dims), fill_value=False)
         for i, t in enumerate(all_times):
             result = np.zeros(spatial_shape, dtype=dtype)
@@ -165,7 +165,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
             if not alue_pyörteet:
                 raise click.ClickException('Hakualueelta ei löytynyt pyörteitä.')
             if debug:
-                xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).to_netcdf('P0.nc')
+                xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).rename('pyörre').to_netcdf('P0.nc')
 
             from collections import defaultdict
             temp_tiedostot = []
@@ -200,7 +200,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
 
                 sp_dims = list(QD.dims)
                 sp_coords = {d: QD.coords[d].values for d in sp_dims}
-                _kirjoita_kehykset(aika_ryhmät, output, sp_dims, sp_coords)
+                _kirjoita_kehykset(aika_ryhmät, output, sp_dims, sp_coords, varnimi='pyörre')
             finally:
                 for nimi in temp_tiedostot:
                     if os.path.exists(nimi):
@@ -220,9 +220,9 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
             pi = np.argmax(pilkm == np.sort(pilkm)[-pyörre_sija]) + 1
             print(f'Valittu pyörre: kokosija {pyörre_sija}/{Pl}, koko {int(pilkm[pi-1])} hilapistettä.')
             if debug:
-                xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).to_netcdf('P0.nc')
+                xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).rename('pyörre').to_netcdf('P0.nc')
             Pn[Pn != pi] = 0
-            Pxr = xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).expand_dims('time')
+            Pxr = xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).rename('pyörre').expand_dims('time')
             if debug:
                 Pxr.to_netcdf('P1.nc')
 
@@ -270,7 +270,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
 
                 sp_dims = list(QD.dims)
                 sp_coords = {d: QD.coords[d].values for d in sp_dims}
-                _kirjoita_kehykset(aika_tiedostot, output, sp_dims, sp_coords)
+                _kirjoita_kehykset(aika_tiedostot, output, sp_dims, sp_coords, varnimi='pyörre')
 
                 if ominaisuudet and ominaisuus_lista:
                     ominaisuus_lista.sort(key=lambda d: d['aika'])

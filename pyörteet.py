@@ -260,7 +260,7 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
     QD = Q(ds_alue).drop_vars(['xu','yv','zw_3d'])
     Pnk, _ = label(xr.where(QD>Qa,1,0))
     Pn, Pl = harvennus(Pnk, max(1,int(Q_koko)))
-    ds_pyörre2 = xr.DataArray(Pn,coords=QD.coords,dims=QD.dims).expand_dims('time')
+    ds_pyörre2 = xr.DataArray(Pn,coords=QD.coords,dims=QD.dims).rename('pyörre').expand_dims('time')
     if debug:
         ds_pyörre2.to_netcdf('P2.nc')
     etmin = 10.0
@@ -284,7 +284,7 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
     if not np.isnan(i_pyörre2):
         Pn[Pn!=i_pyörre2] = 0
         Pn[Pn==i_pyörre2] = i_pyörre
-        ds_pyörre3 = xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).expand_dims('time')
+        ds_pyörre3 = xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).rename('pyörre').expand_dims('time')
         if debug:
             ds_pyörre3.to_netcdf('P3.nc')
             print(f'Valittu pyörre {i_pyörre2}')
