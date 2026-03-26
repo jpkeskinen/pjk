@@ -101,6 +101,10 @@ def topo3d_komento(pids_tiedosto, data_tiedosto, nest, tinimi):
     """Luo topografiamaskin PIDS_STATIC- ja 3D-DATA-tiedostojen pohjalta."""
     import xarray as xr
     pids_tiedosto, data_tiedosto = _ratkaise_tiedostot(pids_tiedosto, data_tiedosto, nest)
+    print(f'Luodaan topografiamaski.')
+    print(f'  PIDS-tiedosto: {pids_tiedosto}')
+    print(f'  Data-tiedosto: {data_tiedosto}')
+    print(f'  Tulostiedosto: {tinimi}')
     with xr.open_dataset(pids_tiedosto,decode_timedelta=False) as dspids, \
          xr.open_dataset(data_tiedosto,decode_timedelta=False) as dsdata:
         topo3d(dspids, dsdata, tinimi=tinimi)
@@ -118,6 +122,10 @@ def lad3d_komento(pids_tiedosto, data_tiedosto, nest, ladnimi):
     """Luo LAD-maskin PIDS_STATIC- ja 3D-DATA-tiedostojen pohjalta."""
     import xarray as xr
     pids_tiedosto, data_tiedosto = _ratkaise_tiedostot(pids_tiedosto, data_tiedosto, nest)
+    print(f'Luodaan LAD-maski.')
+    print(f'  PIDS-tiedosto: {pids_tiedosto}')
+    print(f'  Data-tiedosto: {data_tiedosto}')
+    print(f'  Tulostiedosto: {ladnimi}')
     with xr.open_dataset(pids_tiedosto,decode_timedelta=False) as dspids, \
          xr.open_dataset(data_tiedosto,decode_timedelta=False) as dsdata:
         lad3d(dspids, dsdata, ladnimi=ladnimi)
@@ -148,6 +156,24 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
 
     if ominaisuudet and alue is not None and pyörre_sija is None:
         raise click.UsageError('--ominaisuudet toimii vain yksittäisen pyörteen tilassa (ilman --alue tai --alue -p yhdistelmällä).')
+
+    print(f'Tunnistetaan pyörteet ja seurataan ratoja ajassa taaksepäin.')
+    print(f'  Tiedosto:      {tiedosto}')
+    print(f'  Q-kynnysarvo:  {Qa}')
+    print(f'  Minimikoko:    {Qk} hilapistettä')
+    if alue is not None and pyörre_sija is None:
+        xmin, xmax, ymin, ymax, zmin, zmax = alue
+        print(f'  Tila:          aluetila – seurataan kaikkia hakualueen pyörteitä')
+        print(f'  Hakualue:      x=[{xmin}, {xmax}], y=[{ymin}, {ymax}], z=[{zmin}, {zmax}]')
+    elif alue is not None:
+        xmin, xmax, ymin, ymax, zmin, zmax = alue
+        sija = pyörre_sija if pyörre_sija is not None else 10
+        print(f'  Tila:          yksittäinen pyörre – paikallinen kokosija {sija} hakualueelta')
+        print(f'  Hakualue:      x=[{xmin}, {xmax}], y=[{ymin}, {ymax}], z=[{zmin}, {zmax}]')
+    else:
+        sija = pyörre_sija if pyörre_sija is not None else 10
+        print(f'  Tila:          yksittäinen pyörre – globaali kokosija {sija}')
+    print(f'  Tulostiedosto: {output}')
 
     with xr.open_dataset(tiedosto, decode_timedelta=False, chunks={'time': 1}) as dss:
         pr.tarkista_syötetiedosto(dss)
@@ -317,6 +343,15 @@ def pyörteet_lkm_komento(tiedosto, aika, askel, tinimi):
     import matplotlib.pyplot as plt
     from tqdm import tqdm
 
+    print(f'Lasketaan pyörteiden lukumäärä Q-kynnysarvon funktiona.')
+    print(f'  Tiedosto:      {tiedosto}')
+    print(f'  Q-askel:       {askel}')
+    if aika is not None:
+        print(f'  Aika-askel:    indeksi {aika}')
+    else:
+        print(f'  Aika-askel:    kaikki (keskiarvo)')
+    print(f'  Tulostiedosto: {tinimi}')
+
     with xr.open_dataset(tiedosto, decode_timedelta=False) as ds:
         pr.tarkista_syötetiedosto(ds)
         if aika is not None:
@@ -366,6 +401,16 @@ def pyörteet_nopeudet_komento(tiedosto, aika, Qa, Qk, tinimi):
     """Laskee ja piirtää pyörteiden nopeuksien histogrammit."""
     import matplotlib.pyplot as plt
     from tqdm import tqdm
+
+    print(f'Lasketaan pyörteiden nopeuksien histogrammit.')
+    print(f'  Tiedosto:      {tiedosto}')
+    print(f'  Q-kynnysarvo:  {Qa}')
+    print(f'  Minimikoko:    {Qk} hilapistettä')
+    if aika is not None:
+        print(f'  Aika-askel:    indeksi {aika}')
+    else:
+        print(f'  Aika-askel:    kaikki')
+    print(f'  Tulostiedoston etuliite: {tinimi}')
 
     with xr.open_dataset(tiedosto, decode_timedelta=False) as ds:
         pr.tarkista_syötetiedosto(ds)
