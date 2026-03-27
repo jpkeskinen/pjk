@@ -222,7 +222,7 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
     ).compute()
     for dim in ('x', 'xu', 'y', 'yv', 'zu_3d', 'zw_3d'):
         if ds_sub_stag.sizes.get(dim, 0) < 2:
-            print('\nPyörre on saavuttanut toimialueen reunan, seuranta pysähtyy.')
+            if debug: print('\nPyörre on saavuttanut toimialueen reunan, seuranta pysähtyy.')
             return None
     dsi_sub = xr.Dataset({v: ds_sub_stag[v].reset_coords(drop=True) for v in ['u', 'v', 'w']}).interp(
         xu=xr.DataArray(ds_sub_stag.x.values, dims='x'),
@@ -252,7 +252,7 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
     ).compute()
     for dim in ('x', 'xu', 'y', 'yv', 'zu_3d', 'zw_3d'):
         if ds_alue.sizes.get(dim, 0) < 2:
-            print('\nPyörre on saavuttanut toimialueen reunan, seuranta pysähtyy.')
+            if debug: print('\nPyörre on saavuttanut toimialueen reunan, seuranta pysähtyy.')
             return None
     QD = Q(ds_alue).drop_vars(['xu','yv','zw_3d'])
     Pnk, _ = label(xr.where(QD>Qa,1,0))
@@ -289,7 +289,7 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
         return ds_pyörre3
 
     else:
-        print('\nEi löytynyt pyörrettä, joka olisi ollut lähellä odotettua sijaintia.')
+        if debug: print('\nEi löytynyt pyörrettä, joka olisi ollut lähellä odotettua sijaintia.')
         return None
 
 
