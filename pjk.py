@@ -208,21 +208,27 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                     Pxr_uusi = Pxr_init.copy()
                     del Pxr_init
                     j, jatkuu = 1, True
-                    print(f'  Seurataan pyörrettä {rank_idx}/{len(alue_pyörteet)}: ', end='', flush=True)
+                    etikeetti = f'  Seurataan pyörrettä {rank_idx}/{len(alue_pyörteet)}'
+                    print(f'{etikeetti}: ', end='', flush=True)
+                    stop_syy = 'täysi rata'
                     while j < ds.time.size and jatkuu:
-                        Pxr_uusi = pr.etsi_edellinen(ds, Pxr_uusi, rank_idx, -j,
-                                                     Q_koko=int(Qk / 5), Qa=Qa, debug=debug)
-                        if Pxr_uusi is None:
+                        tulos = pr.etsi_edellinen(ds, Pxr_uusi, rank_idx, -j,
+                                                  Q_koko=int(Qk / 5), Qa=Qa, debug=debug)
+                        if tulos is None:
+                            stop_syy = 'kadonnut'
+                            jatkuu = False
+                        elif tulos is False:
+                            stop_syy = 'reuna kohdattu'
                             jatkuu = False
                         else:
-                            t_arvo = float(Pxr_uusi.time.values[0])
-                            print(f'\r  Seurataan pyörrettä {rank_idx}/{len(alue_pyörteet)}: aika-askel {j}/{ds.time.size - 1} (t={t_arvo:.0f} s)', end='', flush=True)
+                            Pxr_uusi = tulos
+                            print(f'\r{etikeetti}: aika-askel {j}/{ds.time.size - 1}', end='', flush=True)
                             fn = f'_vortex_{rank_idx}_t{j}.nc'
                             Pxr_uusi.to_netcdf(fn)
                             temp_tiedostot.append(fn)
                             aika_ryhmät[float(Pxr_uusi.time.values[0])].append(fn)
                             j += 1
-                    print()
+                    print(f'\r{etikeetti}: aika-askel {j - 1}/{ds.time.size - 1} ({stop_syy})')
 
                 sp_dims = list(QD.dims)
                 sp_coords = {d: QD.coords[d].values for d in sp_dims}
@@ -294,14 +300,19 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                 del Pxr
                 j, jatkuu = 1, True
                 print('  Seurataan rataa: ', end='', flush=True)
+                stop_syy = 'täysi rata'
                 while j < ds.time.size and jatkuu:
-                    Pxr_uusi = pr.etsi_edellinen(
+                    tulos = pr.etsi_edellinen(
                         ds, Pxr_uusi, pi, -j, Q_koko=int(Qk / 5), Qa=Qa, debug=debug)
-                    if Pxr_uusi is None:
+                    if tulos is None:
+                        stop_syy = 'kadonnut'
+                        jatkuu = False
+                    elif tulos is False:
+                        stop_syy = 'reuna kohdattu'
                         jatkuu = False
                     else:
-                        t_arvo = float(Pxr_uusi.time.values[0])
-                        print(f'\r  Seurataan rataa: aika-askel {j}/{ds.time.size - 1} (t={t_arvo:.0f} s)', end='', flush=True)
+                        Pxr_uusi = tulos
+                        print(f'\r  Seurataan rataa: aika-askel {j}/{ds.time.size - 1}', end='', flush=True)
                         fn = f'_frame_t{j}.nc'
                         Pxr_uusi.to_netcdf(fn)
                         frame_files.append(fn)
@@ -313,7 +324,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                             omn['aika'] = float(Pxr_uusi.time.values[0])
                             ominaisuus_lista.append(omn)
                         j += 1
-                print()
+                print(f'\r  Seurataan rataa: aika-askel {j - 1}/{ds.time.size - 1} ({stop_syy})')
 
                 sp_dims = list(QD.dims)
                 sp_coords = {d: QD.coords[d].values for d in sp_dims}
