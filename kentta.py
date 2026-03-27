@@ -9,7 +9,7 @@ import numpy as np
 import xarray as xr
 
 
-def Q(ds, verbose=True):
+def Q(ds, verbose=False):
     '''Laskee Palm-kentästä Q-kriteerin.
 
     Q = −½(SᵢⱼSᵢⱼ − ΩᵢⱼΩᵢⱼ), missä S on venymänopeustensori ja

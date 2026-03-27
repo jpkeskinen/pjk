@@ -10,8 +10,6 @@ import xarray as xr
 import numpy as np
 from scipy.ndimage import label
 from kentta import Q
-from tqdm import tqdm
-from dask.diagnostics import ProgressBar
 
 # Pakolliset muuttujat ja koordinaatit Q-kriteerin laskentaan
 PAKOLLISET_MUUTTUJAT = ['u', 'v', 'w']
@@ -224,7 +222,7 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
     ).compute()
     for dim in ('x', 'xu', 'y', 'yv', 'zu_3d', 'zw_3d'):
         if ds_sub_stag.sizes.get(dim, 0) < 2:
-            print('Pyörre on saavuttanut toimialueen reunan, seuranta pysähtyy.')
+            print('\nPyörre on saavuttanut toimialueen reunan, seuranta pysähtyy.')
             return None
     dsi_sub = xr.Dataset({v: ds_sub_stag[v].reset_coords(drop=True) for v in ['u', 'v', 'w']}).interp(
         xu=xr.DataArray(ds_sub_stag.x.values, dims='x'),
@@ -247,15 +245,14 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
     del vk0
 
     # Katsotaan minne edeltävän aika-askeleen pyörteet päätyvät
-    with ProgressBar(dt=1.0):
-        ds_alue = ds_palm.isel(time=(aika-1)).sel(
-            x=slice(xmi1[0]-xd[0],xma1[0]+xd[0]),xu=slice(xmi1[0]-xd[0],xma1[0]+xd[0]),
-            y=slice(xmi1[1]-xd[1],xma1[1]+xd[1]),yv=slice(xmi1[1]-xd[1],xma1[1]+xd[1]),
-            zu_3d=slice(xmi1[2]-xd[2],xma1[2]+xd[2]),zw_3d=slice(xmi1[2]-xd[2],xma1[2]+xd[2])
-        ).compute()
+    ds_alue = ds_palm.isel(time=(aika-1)).sel(
+        x=slice(xmi1[0]-xd[0],xma1[0]+xd[0]),xu=slice(xmi1[0]-xd[0],xma1[0]+xd[0]),
+        y=slice(xmi1[1]-xd[1],xma1[1]+xd[1]),yv=slice(xmi1[1]-xd[1],xma1[1]+xd[1]),
+        zu_3d=slice(xmi1[2]-xd[2],xma1[2]+xd[2]),zw_3d=slice(xmi1[2]-xd[2],xma1[2]+xd[2])
+    ).compute()
     for dim in ('x', 'xu', 'y', 'yv', 'zu_3d', 'zw_3d'):
         if ds_alue.sizes.get(dim, 0) < 2:
-            print('Pyörre on saavuttanut toimialueen reunan, seuranta pysähtyy.')
+            print('\nPyörre on saavuttanut toimialueen reunan, seuranta pysähtyy.')
             return None
     QD = Q(ds_alue).drop_vars(['xu','yv','zw_3d'])
     Pnk, _ = label(xr.where(QD>Qa,1,0))
@@ -270,7 +267,7 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
         yv=xr.DataArray(ds_alue.y.values, dims='y'),
         zw_3d=xr.DataArray(ds_alue.zu_3d.values, dims='zu_3d')
     )
-    for i in tqdm(range(1,Pl+1), desc=f'Aika-askel {aika-1}', delay=5):
+    for i in range(1, Pl + 1):
         xk0, xma0, xmi0, vk0 = sijainti_ja_nopeus(ds_interpoloitup, ds_pyörre2, i)
         # Puolivälisijainti eteen päin
         xk2 = xk0 + 0.5*vk0*dt
@@ -292,7 +289,7 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
         return ds_pyörre3
 
     else:
-        print('Ei löytynyt pyörrettä, joka olisi ollut lähellä odotettua sijaintia.')
+        print('\nEi löytynyt pyörrettä, joka olisi ollut lähellä odotettua sijaintia.')
         return None
 
 

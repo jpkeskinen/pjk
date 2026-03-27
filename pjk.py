@@ -152,38 +152,30 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
     """Tunnistaa pyörteet Q-kriteerin avulla ja seuraa niiden ratoja ajassa taaksepäin."""
     import os, sys, xarray as xr, numpy as np
     from scipy.ndimage import label
-    from dask.diagnostics import ProgressBar
 
     if ominaisuudet and alue is not None and pyörre_sija is None:
         raise click.UsageError('--ominaisuudet toimii vain yksittäisen pyörteen tilassa (ilman --alue tai --alue -p yhdistelmällä).')
 
-    print(f'Tunnistetaan pyörteet ja seurataan ratoja ajassa taaksepäin.')
-    print(f'  Tiedosto:      {tiedosto}')
-    print(f'  Q-kynnysarvo:  {Qa}')
-    print(f'  Minimikoko:    {Qk} hilapistettä')
     if alue is not None and pyörre_sija is None:
         xmin, xmax, ymin, ymax, zmin, zmax = alue
-        print(f'  Tila:          aluetila – seurataan kaikkia hakualueen pyörteitä')
-        print(f'  Hakualue:      x=[{xmin}, {xmax}], y=[{ymin}, {ymax}], z=[{zmin}, {zmax}]')
+        tila = f'aluetila – x=[{xmin}, {xmax}], y=[{ymin}, {ymax}], z=[{zmin}, {zmax}]'
     elif alue is not None:
         xmin, xmax, ymin, ymax, zmin, zmax = alue
         sija = pyörre_sija if pyörre_sija is not None else 10
-        print(f'  Tila:          yksittäinen pyörre – paikallinen kokosija {sija} hakualueelta')
-        print(f'  Hakualue:      x=[{xmin}, {xmax}], y=[{ymin}, {ymax}], z=[{zmin}, {zmax}]')
+        tila = f'yksittäinen pyörre, paikallinen kokosija {sija} – x=[{xmin}, {xmax}], y=[{ymin}, {ymax}], z=[{zmin}, {zmax}]'
     else:
         sija = pyörre_sija if pyörre_sija is not None else 10
-        print(f'  Tila:          yksittäinen pyörre – globaali kokosija {sija}')
-    print(f'  Tulostiedosto: {output}')
+        tila = f'yksittäinen pyörre – globaali kokosija {sija}'
+    print(f'Tunnistetaan pyörteet ja seurataan ratoja ajassa taaksepäin.')
+    print(f'  Tiedosto: {tiedosto}  |  Tulostiedosto: {output}')
+    print(f'  Q-kynnys: {Qa}  |  Min.koko: {Qk}  |  Tila: {tila}')
 
     with xr.open_dataset(tiedosto, decode_timedelta=False, chunks={'time': 1}) as dss:
         pr.tarkista_syötetiedosto(dss)
         ds = dss
 
-        print(f'Aika-askel: {ds.time.isel(time=-1).data - ds.time.isel(time=-2).data:.1f} s')
-
-        with ProgressBar(dt=1.0):
-            print('Ladataan viimeinen aika-askel.')
-            ds_init = ds.isel(time=-1).compute()
+        print(f'  Aika-askel: {ds.time.isel(time=-1).data - ds.time.isel(time=-2).data:.1f} s')
+        ds_init = ds.isel(time=-1).compute()
         QD = Q(ds_init).drop_vars(['xu', 'yv', 'zw_3d'])
         Pnk, _ = label(xr.where(QD > Qa, 1, 0))
         Pn, Pl = pr.harvennus(Pnk, Qk)
@@ -216,18 +208,21 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                     Pxr_uusi = Pxr_init.copy()
                     del Pxr_init
                     j, jatkuu = 1, True
-                    print(f'Seurataan pyörrettä {rank_idx}/{len(alue_pyörteet)}.')
+                    print(f'  Seurataan pyörrettä {rank_idx}/{len(alue_pyörteet)}: ', end='', flush=True)
                     while j < ds.time.size and jatkuu:
                         Pxr_uusi = pr.etsi_edellinen(ds, Pxr_uusi, rank_idx, -j,
                                                      Q_koko=int(Qk / 5), Qa=Qa, debug=debug)
                         if Pxr_uusi is None:
                             jatkuu = False
                         else:
+                            t_arvo = float(Pxr_uusi.time.values[0])
+                            print(f'\r  Seurataan pyörrettä {rank_idx}/{len(alue_pyörteet)}: aika-askel {j}/{ds.time.size - 1} (t={t_arvo:.0f} s)', end='', flush=True)
                             fn = f'_vortex_{rank_idx}_t{j}.nc'
                             Pxr_uusi.to_netcdf(fn)
                             temp_tiedostot.append(fn)
                             aika_ryhmät[float(Pxr_uusi.time.values[0])].append(fn)
                             j += 1
+                    print()
 
                 sp_dims = list(QD.dims)
                 sp_coords = {d: QD.coords[d].values for d in sp_dims}
@@ -298,13 +293,15 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                 Pxr_uusi = Pxr.copy()
                 del Pxr
                 j, jatkuu = 1, True
-                print('Etsitään pyörteitä.')
+                print('  Seurataan rataa: ', end='', flush=True)
                 while j < ds.time.size and jatkuu:
                     Pxr_uusi = pr.etsi_edellinen(
                         ds, Pxr_uusi, pi, -j, Q_koko=int(Qk / 5), Qa=Qa, debug=debug)
                     if Pxr_uusi is None:
                         jatkuu = False
                     else:
+                        t_arvo = float(Pxr_uusi.time.values[0])
+                        print(f'\r  Seurataan rataa: aika-askel {j}/{ds.time.size - 1} (t={t_arvo:.0f} s)', end='', flush=True)
                         fn = f'_frame_t{j}.nc'
                         Pxr_uusi.to_netcdf(fn)
                         frame_files.append(fn)
@@ -316,6 +313,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                             omn['aika'] = float(Pxr_uusi.time.values[0])
                             ominaisuus_lista.append(omn)
                         j += 1
+                print()
 
                 sp_dims = list(QD.dims)
                 sp_coords = {d: QD.coords[d].values for d in sp_dims}
