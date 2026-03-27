@@ -186,6 +186,26 @@ def etsi_alueen_pyörteet(Pn, QD, alue):
     return [int(i) for i in labels if i > 0]
 
 
+def _reuna_suunta(ds_palm, failed_dims, pos):
+    '''Palauttaa suuntakirjaimet (P/E/I/L/Y/A) epäonnistuneille ulottuvuuksille.'''
+    x_mid = (float(ds_palm.x.values[0]) + float(ds_palm.x.values[-1])) / 2
+    y_mid = (float(ds_palm.y.values[0]) + float(ds_palm.y.values[-1])) / 2
+    z_mid = (float(ds_palm.zu_3d.values[0]) + float(ds_palm.zu_3d.values[-1])) / 2
+    kirjaimet = []
+    for dim in failed_dims:
+        if dim in ('x', 'xu'):
+            k = 'L' if pos[0] < x_mid else 'I'
+        elif dim in ('y', 'yv'):
+            k = 'E' if pos[1] < y_mid else 'P'
+        elif dim in ('zu_3d', 'zw_3d'):
+            k = 'A' if pos[2] < z_mid else 'Y'
+        else:
+            continue
+        if k not in kirjaimet:
+            kirjaimet.append(k)
+    return ''.join(kirjaimet)
+
+
 def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_koko=100):
     '''Etsii edeltävästä aika-askeleesta vastaavaan pyörteen.
 
@@ -220,9 +240,10 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
         y=slice(y_min, y_max), yv=slice(y_min, y_max),
         zu_3d=slice(z_min, z_max), zw_3d=slice(z_min, z_max)
     ).compute()
-    for dim in ('x', 'xu', 'y', 'yv', 'zu_3d', 'zw_3d'):
-        if ds_sub_stag.sizes.get(dim, 0) < 2:
-            return False
+    failed = [d for d in ('x', 'xu', 'y', 'yv', 'zu_3d', 'zw_3d') if ds_sub_stag.sizes.get(d, 0) < 2]
+    if failed:
+        pos = np.array([(x_min + x_max) / 2, (y_min + y_max) / 2, (z_min + z_max) / 2])
+        return _reuna_suunta(ds_palm, failed, pos)
     dsi_sub = xr.Dataset({v: ds_sub_stag[v].reset_coords(drop=True) for v in ['u', 'v', 'w']}).interp(
         xu=xr.DataArray(ds_sub_stag.x.values, dims='x'),
         yv=xr.DataArray(ds_sub_stag.y.values, dims='y'),
@@ -249,9 +270,9 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
         y=slice(xmi1[1]-xd[1],xma1[1]+xd[1]),yv=slice(xmi1[1]-xd[1],xma1[1]+xd[1]),
         zu_3d=slice(xmi1[2]-xd[2],xma1[2]+xd[2]),zw_3d=slice(xmi1[2]-xd[2],xma1[2]+xd[2])
     ).compute()
-    for dim in ('x', 'xu', 'y', 'yv', 'zu_3d', 'zw_3d'):
-        if ds_alue.sizes.get(dim, 0) < 2:
-            return False
+    failed = [d for d in ('x', 'xu', 'y', 'yv', 'zu_3d', 'zw_3d') if ds_alue.sizes.get(d, 0) < 2]
+    if failed:
+        return _reuna_suunta(ds_palm, failed, xk1)
     QD = Q(ds_alue).drop_vars(['xu','yv','zw_3d'])
     Pnk, _ = label(xr.where(QD>Qa,1,0))
     Pn, Pl = harvennus(Pnk, max(1,int(Q_koko)))
