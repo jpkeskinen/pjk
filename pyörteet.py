@@ -207,7 +207,7 @@ def _reuna_suunta(ds_palm, failed_dims, pos):
     return ''.join(kirjaimet)
 
 
-def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_koko=100):
+def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_koko=100, N_kandidaatit=10):
     '''Etsii edeltävästä aika-askeleesta vastaavaan pyörteen.
 
     Algoritmi (kaksiaskelinen ennuste ja sovitus):
@@ -280,13 +280,12 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
     ds_pyörre2 = xr.DataArray(Pn,coords=QD.coords,dims=QD.dims).rename('pyörre').expand_dims('time')
     if debug:
         ds_pyörre2.to_netcdf('P2.nc')
-    etmin = 10.0
-    i_pyörre2 = np.nan
     ds_interpoloitup = xr.Dataset({v: ds_alue[v].reset_coords(drop=True) for v in ['u', 'v', 'w']}).interp(
         xu=xr.DataArray(ds_alue.x.values, dims='x'),
         yv=xr.DataArray(ds_alue.y.values, dims='y'),
         zw_3d=xr.DataArray(ds_alue.zu_3d.values, dims='zu_3d')
     )
+    kandidaatit = []
     for i in range(1, Pl + 1):
         xk0, xma0, xmi0, vk0 = sijainti_ja_nopeus(ds_interpoloitup, ds_pyörre2, i)
         # Puolivälisijainti eteen päin
@@ -294,11 +293,17 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
         et = np.linalg.norm(xk1-xk2)
         if debug:
             print(f'Pyörre {i}: sijainti {xk2}, etäisyys odotettuun {et}')
-        if et < etmin:
-            etmin = et
-            i_pyörre2 = i
+        kandidaatit.append((et, i))
 
-    if not np.isnan(i_pyörre2):
+    kandidaatit.sort(key=lambda x: x[0])
+    lahimmat = kandidaatit[:N_kandidaatit]
+
+    if lahimmat:
+        etmin, i_pyörre2 = lahimmat[0]
+        if len(lahimmat) > 1:
+            etmin_ref = lahimmat[0][0]
+            suhteelliset = [f'{et/etmin_ref:.2f}' for et, _ in lahimmat[1:]]
+            print(f'Pyörre {i_pyörre}: {len(lahimmat)-1} muun lähimmän kandidaatin suhteelliset etäisyydet: {", ".join(suhteelliset)}')
         Pn[Pn!=i_pyörre2] = 0
         Pn[Pn==i_pyörre2] = i_pyörre
         ds_pyörre3 = xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).rename('pyörre').expand_dims('time')
