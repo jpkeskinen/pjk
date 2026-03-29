@@ -290,10 +290,23 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                 aika_tiedostot[float(Pxr.time.values[0])] = [fn0]
 
                 if ominaisuudet:
+                    _pxr_x  = Pxr.coords['x'].values
+                    _pxr_y  = Pxr.coords['y'].values
+                    _pxr_zu = Pxr.coords['zu_3d'].values
+                    _ds_vel = xr.Dataset(
+                        {v: ds_init[v].reset_coords(drop=True) for v in ['u', 'v', 'w']}
+                    ).interp(
+                        xu=xr.DataArray(ds_init.x.values, dims='x'),
+                        yv=xr.DataArray(ds_init.y.values, dims='y'),
+                        zw_3d=xr.DataArray(ds_init.zu_3d.values, dims='zu_3d'),
+                    )
                     konteksti = {
                         'maski': (Pxr.squeeze().values == pi).astype(bool),
                         'dx': omn_dx, 'dy': omn_dy,
-                        'zu': Pxr.coords['zu_3d'].values,
+                        'x': _pxr_x, 'y': _pxr_y, 'zu': _pxr_zu,
+                        'u_cc': _ds_vel['u'].values,
+                        'v_cc': _ds_vel['v'].values,
+                        'w_cc': _ds_vel['w'].values,
                     }
                     omn = pr.laske_pyörteen_ominaisuudet(konteksti)
                     omn['aika'] = float(Pxr.time.values[0])
@@ -321,10 +334,33 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                         frame_files.append(fn)
                         aika_tiedostot[float(Pxr_uusi.time.values[0])] = [fn]
                         if ominaisuudet:
+                            _pxr_x  = Pxr_uusi.coords['x'].values
+                            _pxr_y  = Pxr_uusi.coords['y'].values
+                            _pxr_zu = Pxr_uusi.coords['zu_3d'].values
+                            _ds_t   = ds.sel(time=float(Pxr_uusi.time.values[0]),
+                                             method='nearest').compute()
+                            _ds_sub = _ds_t.sel(
+                                x=slice(_pxr_x[0], _pxr_x[-1]),
+                                xu=slice(_pxr_x[0], _pxr_x[-1]),
+                                y=slice(_pxr_y[0], _pxr_y[-1]),
+                                yv=slice(_pxr_y[0], _pxr_y[-1]),
+                                zu_3d=slice(_pxr_zu[0], _pxr_zu[-1]),
+                                zw_3d=slice(_pxr_zu[0], _pxr_zu[-1]),
+                            )
+                            _ds_vel = xr.Dataset(
+                                {v: _ds_sub[v].reset_coords(drop=True) for v in ['u', 'v', 'w']}
+                            ).interp(
+                                xu=xr.DataArray(_ds_sub.x.values, dims='x'),
+                                yv=xr.DataArray(_ds_sub.y.values, dims='y'),
+                                zw_3d=xr.DataArray(_ds_sub.zu_3d.values, dims='zu_3d'),
+                            )
                             konteksti = {
                                 'maski': (Pxr_uusi.squeeze().values == pi).astype(bool),
                                 'dx': omn_dx, 'dy': omn_dy,
-                                'zu': Pxr_uusi.coords['zu_3d'].values,
+                                'x': _pxr_x, 'y': _pxr_y, 'zu': _pxr_zu,
+                                'u_cc': _ds_vel['u'].values,
+                                'v_cc': _ds_vel['v'].values,
+                                'w_cc': _ds_vel['w'].values,
                             }
                             omn = pr.laske_pyörteen_ominaisuudet(konteksti)
                             omn['aika'] = float(Pxr_uusi.time.values[0])
@@ -338,6 +374,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
 
                 if ominaisuudet and ominaisuus_lista:
                     ominaisuus_lista.sort(key=lambda d: d['aika'])
+                    pr.laske_johdetut_ominaisuudet(ominaisuus_lista)
                     omn_pohja = output.replace('.nc', '') + '_ominaisuudet'
                     pr.piirra_ominaisuudet(ominaisuus_lista, omn_pohja)
             finally:

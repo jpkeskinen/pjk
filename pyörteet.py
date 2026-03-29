@@ -317,11 +317,13 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
 # ---------------------------------------------------------------------------
 
 class Ominaisuus(NamedTuple):
-    avain:   str        # result dict key, e.g. 'tilavuus'
-    funktio: Callable   # per-quantity function: (konteksti: dict) -> float
-    teema:   str        # theme for output file grouping, e.g. 'geometria'
-    otsikko: str        # plot title
-    yksikkö: str        # y-axis unit label
+    avain:         str              # result dict key, e.g. 'tilavuus'
+    funktio:       Callable         # (konteksti: dict) -> float; None for post-hoc quantities
+    teema:         str              # theme for output file grouping, e.g. 'geometria'
+    otsikko:       str              # plot title and y-axis label
+    yksikkö:       str              # y-axis unit
+    subplot_avain: str  = None      # if set, quantities with the same key share one subplot
+    label:         str  = None      # legend label when multiple lines share a subplot
 
 
 # ---------------------------------------------------------------------------
@@ -335,7 +337,12 @@ class Ominaisuus(NamedTuple):
 #   'maski'  – bool numpy array (nz, ny, nx), True = vortex grid point
 #   'dx'     – float, x grid spacing (m)
 #   'dy'     – float, y grid spacing (m)
+#   'x'      – 1-D numpy array, x cell-centre coordinates (m)
+#   'y'      – 1-D numpy array, y cell-centre coordinates (m)
 #   'zu'     – 1-D numpy array, z-coordinates (m, may be non-uniform)
+#   'u_cc'   – numpy array (nz, ny, nx), u interpolated to cell centres (m/s)
+#   'v_cc'   – numpy array (nz, ny, nx), v interpolated to cell centres (m/s)
+#   'w_cc'   – numpy array (nz, ny, nx), w interpolated to cell centres (m/s)
 # ---------------------------------------------------------------------------
 
 def laske_tilavuus(konteksti: dict) -> float:
@@ -540,14 +547,105 @@ def laske_kaarevuus(konteksti: dict) -> float:
 
 
 # ---------------------------------------------------------------------------
+# Centroid helpers (not in registry — used internally for realised velocity)
+# ---------------------------------------------------------------------------
+
+def laske_kesk_x(konteksti: dict) -> float:
+    '''Pyörteen massakeskipisteen x-koordinaatti.
+
+    Käyttää: 'maski', 'x'
+    '''
+    maski = konteksti['maski']
+    x     = konteksti['x']
+    if not maski.any():
+        return float('nan')
+    _, _, x_idx = np.where(maski)
+    return float(np.mean(x[x_idx]))
+
+
+def laske_kesk_y(konteksti: dict) -> float:
+    '''Pyörteen massakeskipisteen y-koordinaatti.
+
+    Käyttää: 'maski', 'y'
+    '''
+    maski = konteksti['maski']
+    y     = konteksti['y']
+    if not maski.any():
+        return float('nan')
+    _, y_idx, _ = np.where(maski)
+    return float(np.mean(y[y_idx]))
+
+
+def laske_kesk_z(konteksti: dict) -> float:
+    '''Pyörteen massakeskipisteen z-koordinaatti.
+
+    Käyttää: 'maski', 'zu'
+    '''
+    maski = konteksti['maski']
+    zu    = konteksti['zu']
+    if not maski.any():
+        return float('nan')
+    z_idx, _, _ = np.where(maski)
+    return float(np.mean(zu[z_idx]))
+
+
+# ---------------------------------------------------------------------------
+# Velocity functions
+# ---------------------------------------------------------------------------
+
+def laske_nopeus_enn_u(konteksti: dict) -> float:
+    '''Pyörteen ennustettu u-nopeus: keskiarvo pyörresolujen yli.
+
+    Käyttää: 'maski', 'u_cc'
+    '''
+    maski = konteksti['maski']
+    u_cc  = konteksti['u_cc']
+    if not maski.any():
+        return float('nan')
+    return float(np.mean(u_cc[maski]))
+
+
+def laske_nopeus_enn_v(konteksti: dict) -> float:
+    '''Pyörteen ennustettu v-nopeus: keskiarvo pyörresolujen yli.
+
+    Käyttää: 'maski', 'v_cc'
+    '''
+    maski = konteksti['maski']
+    v_cc  = konteksti['v_cc']
+    if not maski.any():
+        return float('nan')
+    return float(np.mean(v_cc[maski]))
+
+
+def laske_nopeus_enn_w(konteksti: dict) -> float:
+    '''Pyörteen ennustettu w-nopeus: keskiarvo pyörresolujen yli.
+
+    Käyttää: 'maski', 'w_cc'
+    '''
+    maski = konteksti['maski']
+    w_cc  = konteksti['w_cc']
+    if not maski.any():
+        return float('nan')
+    return float(np.mean(w_cc[maski]))
+
+
+# ---------------------------------------------------------------------------
 # Registry — add new quantities here
 # ---------------------------------------------------------------------------
 
 OMINAISUUDET: list = [
+    # Geometry
     Ominaisuus('tilavuus',  laske_tilavuus,  'geometria', 'Tilavuus',              'm³'),
     Ominaisuus('pituus',    laske_pituus,    'geometria', 'Kokonaispituus',         'm'),
     Ominaisuus('paksuus',   laske_paksuus,   'geometria', 'Keskimääräinen paksuus', 'm'),
     Ominaisuus('kaarevuus', laske_kaarevuus, 'geometria', 'Kaarevuus',              'm⁻¹'),
+    # Velocity — predicted (mean over vortex cells) and realised (centroid displacement / dt)
+    Ominaisuus('nopeus_enn_u', laske_nopeus_enn_u, 'nopeus', 'Ennustettu nopeus', 'm s⁻¹', 'nopeus_ennustettu', 'u'),
+    Ominaisuus('nopeus_enn_v', laske_nopeus_enn_v, 'nopeus', 'Ennustettu nopeus', 'm s⁻¹', 'nopeus_ennustettu', 'v'),
+    Ominaisuus('nopeus_enn_w', laske_nopeus_enn_w, 'nopeus', 'Ennustettu nopeus', 'm s⁻¹', 'nopeus_ennustettu', 'w'),
+    Ominaisuus('nopeus_tot_u', None, 'nopeus', 'Toteutunut nopeus', 'm s⁻¹', 'nopeus_toteutunut', 'u'),
+    Ominaisuus('nopeus_tot_v', None, 'nopeus', 'Toteutunut nopeus', 'm s⁻¹', 'nopeus_toteutunut', 'v'),
+    Ominaisuus('nopeus_tot_w', None, 'nopeus', 'Toteutunut nopeus', 'm s⁻¹', 'nopeus_toteutunut', 'w'),
 ]
 
 
@@ -555,26 +653,89 @@ OMINAISUUDET: list = [
 # Wrapper and plotting
 # ---------------------------------------------------------------------------
 
+def laske_apu_ominaisuudet(konteksti: dict) -> dict:
+    '''Laskee johdettujen ominaisuuksien vaatimat apusuureet (ei rekisterissä).
+
+    Returns:
+        dict avaimilla '_kesk_x', '_kesk_y', '_kesk_z'
+    '''
+    return {
+        '_kesk_x': laske_kesk_x(konteksti),
+        '_kesk_y': laske_kesk_y(konteksti),
+        '_kesk_z': laske_kesk_z(konteksti),
+    }
+
+
 def laske_pyörteen_ominaisuudet(konteksti: dict) -> dict:
     '''Laskee kaikki rekisteröidyt pyörteen ominaisuudet yhdellä aika-askeleella.
 
+    Rekisterin merkinnät, joilla funktio=None, jätetään välistä — niiden arvot
+    täydennetään myöhemmin laske_johdetut_ominaisuudet-kutsulla.
+
     Args:
-        konteksti: dict, sisältää laskennan tarvitsemat tiedot (ks. per-quantity
-                   funktioiden docstringit käytetyistä avaimista)
+        konteksti: dict, sisältää laskennan tarvitsemat tiedot
 
     Returns:
-        dict, avaimet OMINAISUUDET-rekisterin mukaan, arvot float tai nan
+        dict, avaimet OMINAISUUDET-rekisterin mukaan (ei None-funktion avaimia)
+        + apuavaimet '_kesk_x', '_kesk_y', '_kesk_z'
     '''
-    return {omn.avain: omn.funktio(konteksti) for omn in OMINAISUUDET}
+    omn = {o.avain: o.funktio(konteksti) for o in OMINAISUUDET if o.funktio is not None}
+    omn.update(laske_apu_ominaisuudet(konteksti))
+    return omn
+
+
+def laske_johdetut_ominaisuudet(ominaisuus_lista: list) -> None:
+    '''Laskee johdetut ominaisuudet (toteutunut nopeus) ominaisuus_listaan.
+
+    Kutsutaan sen jälkeen, kun kaikki aika-askelet on laskettu ja lista
+    järjestetty ajan mukaan. Muokkaa listaa paikan päällä.
+
+    Toteutunut nopeus lasketaan massakeskipisteen siirtymästä peräkkäisten
+    aika-askelten välillä (keskeisdifferenssi sisäpisteissä, yksisuuntainen
+    differenssi päätepisteissä).
+
+    Käyttää avaimia: '_kesk_x', '_kesk_y', '_kesk_z', 'aika'
+    Lisää avaimet:   'nopeus_tot_u', 'nopeus_tot_v', 'nopeus_tot_w'
+    '''
+    nan = float('nan')
+    n = len(ominaisuus_lista)
+
+    for i, d in enumerate(ominaisuus_lista):
+        if n < 2:
+            d['nopeus_tot_u'] = nan
+            d['nopeus_tot_v'] = nan
+            d['nopeus_tot_w'] = nan
+            continue
+
+        if i == 0:
+            prev, nxt = ominaisuus_lista[0], ominaisuus_lista[1]
+        elif i == n - 1:
+            prev, nxt = ominaisuus_lista[n - 2], ominaisuus_lista[n - 1]
+        else:
+            prev, nxt = ominaisuus_lista[i - 1], ominaisuus_lista[i + 1]
+
+        dt = nxt['aika'] - prev['aika']
+        if dt == 0:
+            d['nopeus_tot_u'] = nan
+            d['nopeus_tot_v'] = nan
+            d['nopeus_tot_w'] = nan
+        else:
+            d['nopeus_tot_u'] = (nxt['_kesk_x'] - prev['_kesk_x']) / dt
+            d['nopeus_tot_v'] = (nxt['_kesk_y'] - prev['_kesk_y']) / dt
+            d['nopeus_tot_w'] = (nxt['_kesk_z'] - prev['_kesk_z']) / dt
 
 
 def piirra_ominaisuudet(ominaisuus_lista: list, kuvatiedostopohja: str) -> None:
     '''Piirtää pyörteen ominaisuudet ajan funktiona, yksi PNG-tiedosto per teema.
 
+    Useampi rekisterimerkintä voi jakaa saman kuvaajan asettamalla saman
+    subplot_avain-arvon — tällöin kaikki merkinnät piirretään samaan akseliin
+    ja selite näytetään automaattisesti.
+
     Args:
         ominaisuus_lista: list of dicts with keys 'aika' + OMINAISUUDET avaimet,
                           järjestettynä ajan mukaan
-        kuvatiedostopohja: str, tiedostopohjan alku ilman päätettä,
+        kuvatiedostopohja: str, tiedostopohja ilman päätettä,
                            esim. 'tulokset/pyörre_ominaisuudet'
                            → 'tulokset/pyörre_ominaisuudet_geometria.png'
     '''
@@ -586,16 +747,28 @@ def piirra_ominaisuudet(ominaisuus_lista: list, kuvatiedostopohja: str) -> None:
 
     ajat = [d['aika'] for d in ominaisuus_lista]
     for teema, lista in teemat.items():
-        n     = len(lista)
+        # Group quantities that share a subplot
+        subplot_grupit: dict = {}  # group key → [Ominaisuus, ...]
+        for omn in lista:
+            gkey = omn.subplot_avain if omn.subplot_avain is not None else omn.avain
+            subplot_grupit.setdefault(gkey, []).append(omn)
+
+        n     = len(subplot_grupit)
         ncols = 2
         nrows = (n + 1) // 2
         fig, axes = plt.subplots(nrows, ncols, figsize=(5 * ncols, 4 * nrows))
         axes_flat = np.array(axes).flatten()
-        for ax, omn in zip(axes_flat, lista):
-            ax.plot(ajat, [d[omn.avain] for d in ominaisuus_lista])
+
+        for ax, (_, grp) in zip(axes_flat, subplot_grupit.items()):
+            for omn in grp:
+                arvot = [d.get(omn.avain, float('nan')) for d in ominaisuus_lista]
+                ax.plot(ajat, arvot, label=omn.label)
             ax.set_xlabel('Aika (s)')
-            ax.set_ylabel(f'{omn.otsikko} ({omn.yksikkö})')
-            ax.set_title(omn.otsikko)
+            ax.set_ylabel(f'{grp[0].otsikko} ({grp[0].yksikkö})')
+            ax.set_title(grp[0].otsikko)
+            if any(o.label is not None for o in grp):
+                ax.legend()
+
         for ax in axes_flat[n:]:
             ax.set_visible(False)
         fig.tight_layout()
