@@ -278,8 +278,8 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
 
             if ominaisuudet:
                 ominaisuus_lista = []
-                dx = float(QD.coords['x'].values[1] - QD.coords['x'].values[0])
-                dy = float(QD.coords['y'].values[1] - QD.coords['y'].values[0])
+                omn_dx = float(QD.coords['x'].values[1] - QD.coords['x'].values[0])
+                omn_dy = float(QD.coords['y'].values[1] - QD.coords['y'].values[0])
 
             frame_files = []
             aika_tiedostot = {}
@@ -290,9 +290,12 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                 aika_tiedostot[float(Pxr.time.values[0])] = [fn0]
 
                 if ominaisuudet:
-                    maski = (Pxr.squeeze().values == pi).astype(bool)
-                    zu = Pxr.coords['zu_3d'].values
-                    omn = pr.laske_pyörteen_ominaisuudet(maski, dx, dy, zu)
+                    konteksti = {
+                        'maski': (Pxr.squeeze().values == pi).astype(bool),
+                        'dx': omn_dx, 'dy': omn_dy,
+                        'zu': Pxr.coords['zu_3d'].values,
+                    }
+                    omn = pr.laske_pyörteen_ominaisuudet(konteksti)
                     omn['aika'] = float(Pxr.time.values[0])
                     ominaisuus_lista.append(omn)
 
@@ -318,9 +321,12 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                         frame_files.append(fn)
                         aika_tiedostot[float(Pxr_uusi.time.values[0])] = [fn]
                         if ominaisuudet:
-                            maski = (Pxr_uusi.squeeze().values == pi).astype(bool)
-                            zu = Pxr_uusi.coords['zu_3d'].values
-                            omn = pr.laske_pyörteen_ominaisuudet(maski, dx, dy, zu)
+                            konteksti = {
+                                'maski': (Pxr_uusi.squeeze().values == pi).astype(bool),
+                                'dx': omn_dx, 'dy': omn_dy,
+                                'zu': Pxr_uusi.coords['zu_3d'].values,
+                            }
+                            omn = pr.laske_pyörteen_ominaisuudet(konteksti)
                             omn['aika'] = float(Pxr_uusi.time.values[0])
                             ominaisuus_lista.append(omn)
                         j += 1
@@ -332,8 +338,8 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
 
                 if ominaisuudet and ominaisuus_lista:
                     ominaisuus_lista.sort(key=lambda d: d['aika'])
-                    omn_kuva = output.replace('.nc', '') + '_ominaisuudet.png'
-                    pr.piirra_ominaisuudet(ominaisuus_lista, omn_kuva)
+                    omn_pohja = output.replace('.nc', '') + '_ominaisuudet'
+                    pr.piirra_ominaisuudet(ominaisuus_lista, omn_pohja)
             finally:
                 for f in frame_files:
                     if os.path.exists(f):

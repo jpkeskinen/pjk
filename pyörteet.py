@@ -10,6 +10,7 @@ import xarray as xr
 import numpy as np
 from scipy.ndimage import label
 from kentta import Q
+from typing import NamedTuple, Callable
 
 # Pakolliset muuttujat ja koordinaatit Q-kriteerin laskentaan
 PAKOLLISET_MUUTTUJAT = ['u', 'v', 'w']
@@ -311,41 +312,54 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
         return None
 
 
-def laske_pyörteen_ominaisuudet(maski_np, dx, dy, zu_3d_vals):
-    '''Laskee pyörteen geometriset ominaisuudet yhdellä aika-askeleella.
+# ---------------------------------------------------------------------------
+# Ominaisuusrekisteri
+# ---------------------------------------------------------------------------
 
-    Args:
-        maski_np: bool numpy array, muoto (nz, ny, nx), True = pyörre
-        dx: float, x-suunnan ruutukoko metreinä
-        dy: float, y-suunnan ruutukoko metreinä
-        zu_3d_vals: 1D numpy array, z-koordinaatit (voi olla epätasavälinen)
+class Ominaisuus(NamedTuple):
+    avain:   str        # result dict key, e.g. 'tilavuus'
+    funktio: Callable   # per-quantity function: (konteksti: dict) -> float
+    teema:   str        # theme for output file grouping, e.g. 'geometria'
+    otsikko: str        # plot title
+    yksikkö: str        # y-axis unit label
 
-    Returns:
-        dict avaimilla 'tilavuus', 'pituus', 'paksuus', 'kaarevuus'
-        (float, NaN jos ei laskettavissa)
+
+# ---------------------------------------------------------------------------
+# Per-quantity functions
+#
+# Each function takes a single context dict (konteksti) and returns a float
+# (or nan if the quantity cannot be computed). The docstring lists which
+# context keys the function reads.
+#
+# Current context keys:
+#   'maski'  – bool numpy array (nz, ny, nx), True = vortex grid point
+#   'dx'     – float, x grid spacing (m)
+#   'dy'     – float, y grid spacing (m)
+#   'zu'     – 1-D numpy array, z-coordinates (m, may be non-uniform)
+# ---------------------------------------------------------------------------
+
+def laske_tilavuus(konteksti: dict) -> float:
+    '''Pyörteen tilavuus.
+
+    Käyttää: 'maski', 'dx', 'dy', 'zu'
     '''
-    from scipy.ndimage import distance_transform_edt, convolve
+    maski = konteksti['maski']
+    dx    = konteksti['dx']
+    dy    = konteksti['dy']
+    zu    = konteksti['zu']
 
-    nan = float('nan')
-
-    # 1. Tilavuus (ilman väliaikaista suurta taulukkoa: summa per kerros)
-    diffs = np.diff(zu_3d_vals)
+    diffs = np.diff(zu)
     dz_full = np.append(diffs, diffs[-1])
-    counts_per_layer = np.sum(maski_np, axis=(1, 2)).astype(float)
-    tilavuus = float(dx * dy * np.dot(counts_per_layer, dz_full))
+    counts_per_layer = np.sum(maski, axis=(1, 2)).astype(float)
+    return float(dx * dy * np.dot(counts_per_layer, dz_full))
 
-    if maski_np.sum() < 3:
-        return {'tilavuus': tilavuus, 'pituus': nan, 'paksuus': nan, 'kaarevuus': nan}
 
-    # 2. Rajaa maskki pyörteen ympärille ennen kalliita laskutoimituksia
-    z_idx_arr, y_idx_arr, x_idx_arr = np.where(maski_np)
-    z0, z1 = int(z_idx_arr.min()), int(z_idx_arr.max()) + 1
-    y0, y1 = int(y_idx_arr.min()), int(y_idx_arr.max()) + 1
-    x0, x1 = int(x_idx_arr.min()), int(x_idx_arr.max()) + 1
-    maski_crop = maski_np[z0:z1, y0:y1, x0:x1]
-    zu_3d_crop = zu_3d_vals[z0:z1]
+def laske_pituus(konteksti: dict) -> float:
+    '''Pyörteen luurankopituus (lähimmän naapurin polku isotrooppisessa hilassa).
 
-    # 3. Resamplo isotrooppiselle hilavälistölle (vain rajatulla alueella)
+    Käyttää: 'maski', 'dx', 'dy', 'zu'
+    '''
+    from scipy.ndimage import convolve
     try:
         from skimage.morphology import skeletonize
     except ImportError:
@@ -353,41 +367,43 @@ def laske_pyörteen_ominaisuudet(maski_np, dx, dy, zu_3d_vals):
             'scikit-image puuttuu. Asenna se komennolla: sudo apt install python3-skimage'
         )
 
-    dz_med = float(np.median(np.diff(zu_3d_vals)))
-    if len(zu_3d_crop) > 1:
-        z_uniform = np.arange(zu_3d_crop[0], zu_3d_crop[-1] + dz_med * 0.5, dz_med)
-    else:
-        z_uniform = zu_3d_crop.copy()
-    nz_crop = maski_crop.shape[0]
-    z_idx = np.searchsorted(zu_3d_crop, z_uniform, side='left')
-    z_idx = np.clip(z_idx, 0, nz_crop - 1)
+    maski = konteksti['maski']
+    dx    = konteksti['dx']
+    dy    = konteksti['dy']
+    zu    = konteksti['zu']
+    nan   = float('nan')
+
+    if maski.sum() < 3:
+        return nan
+
+    z_idx_arr, y_idx_arr, x_idx_arr = np.where(maski)
+    z0, z1 = int(z_idx_arr.min()), int(z_idx_arr.max()) + 1
+    y0, y1 = int(y_idx_arr.min()), int(y_idx_arr.max()) + 1
+    x0, x1 = int(x_idx_arr.min()), int(x_idx_arr.max()) + 1
+    maski_crop  = maski[z0:z1, y0:y1, x0:x1]
+    zu_crop     = zu[z0:z1]
+
+    dz_med = float(np.median(np.diff(zu)))
+    z_uniform = np.arange(zu_crop[0], zu_crop[-1] + dz_med * 0.5, dz_med) if len(zu_crop) > 1 else zu_crop.copy()
+    z_idx = np.clip(np.searchsorted(zu_crop, z_uniform, side='left'), 0, maski_crop.shape[0] - 1)
     maski_uniform = maski_crop[z_idx, :, :]
 
-    # 5. Luuranko
-    skel = skeletonize(maski_uniform).astype(bool)
+    skel     = skeletonize(maski_uniform).astype(bool)
     skel_pts = np.argwhere(skel)
-
-    # 6. Paksuus etäisyysmuunnoksella
-    edt = distance_transform_edt(maski_uniform, sampling=(dz_med, dy, dx))
-    skel_edt = edt[skel]
-    paksuus = float(2.0 * np.mean(skel_edt)) if skel_edt.size > 0 else nan
-
     if skel_pts.shape[0] < 2:
-        return {'tilavuus': tilavuus, 'pituus': nan, 'paksuus': paksuus, 'kaarevuus': nan}
+        return nan
 
-    # 7. Järjestä luurankopisteet poluksi lähimmän naapurin kävelyllä
     pts_phys = skel_pts * np.array([dz_med, dy, dx], dtype=float)
 
-    kern = np.ones((3, 3, 3), dtype=np.uint8)
+    kern     = np.ones((3, 3, 3), dtype=np.uint8)
     naap_lkm = convolve(skel.astype(np.uint8), kern, mode='constant', cval=0)
-    naap_skel = naap_lkm[skel]  # sisältää itse pisteen, joten päätepiste = 2
-    endpoints = np.where(naap_skel <= 2)[0]
+    endpoints = np.where(naap_lkm[skel] <= 2)[0]
     start_idx = int(endpoints[0]) if len(endpoints) > 0 else 0
 
-    N = len(pts_phys)
+    N       = len(pts_phys)
     visited = np.zeros(N, dtype=bool)
-    order = []
-    cur = start_idx
+    order   = []
+    cur     = start_idx
     while len(order) < N:
         order.append(cur)
         visited[cur] = True
@@ -399,70 +415,191 @@ def laske_pyörteen_ominaisuudet(maski_np, dx, dy, zu_3d_vals):
         cur = nxt
 
     ordered_pts = pts_phys[order]
-
-    # 8. Pituus
-    pituus = float(np.sum(np.linalg.norm(np.diff(ordered_pts, axis=0), axis=1)))
-
-    # 9. Kaarevuus (Mengerin kaarevuus)
-    if len(ordered_pts) >= 3:
-        kappas = []
-        for i in range(1, len(ordered_pts) - 1):
-            A = ordered_pts[i - 1]
-            B = ordered_pts[i]
-            C = ordered_pts[i + 1]
-            a = np.linalg.norm(C - B)
-            b = np.linalg.norm(B - A)
-            c = np.linalg.norm(C - A)
-            denom = a * b * c
-            if denom > 0:
-                area = 0.5 * np.linalg.norm(np.cross(C - A, B - A))
-                kappas.append(4.0 * area / denom)
-        kaarevuus = float(np.mean(kappas)) if kappas else nan
-    else:
-        kaarevuus = nan
-
-    return {'tilavuus': tilavuus, 'pituus': pituus, 'paksuus': paksuus, 'kaarevuus': kaarevuus}
+    return float(np.sum(np.linalg.norm(np.diff(ordered_pts, axis=0), axis=1)))
 
 
-def piirra_ominaisuudet(ominaisuus_lista, kuvatiedosto):
-    '''Piirtää pyörteen ominaisuudet ajan funktiona ja tallentaa PNG-tiedostoon.
+def laske_paksuus(konteksti: dict) -> float:
+    '''Pyörteen keskimääräinen paksuus etäisyysmuunnoksen avulla.
+
+    Paksuus = 2 × (etäisyysmuunnoksen keskiarvo luurankopisteissä).
+
+    Käyttää: 'maski', 'dx', 'dy', 'zu'
+    '''
+    from scipy.ndimage import distance_transform_edt
+    try:
+        from skimage.morphology import skeletonize
+    except ImportError:
+        raise ImportError(
+            'scikit-image puuttuu. Asenna se komennolla: sudo apt install python3-skimage'
+        )
+
+    maski = konteksti['maski']
+    dx    = konteksti['dx']
+    dy    = konteksti['dy']
+    zu    = konteksti['zu']
+    nan   = float('nan')
+
+    if maski.sum() < 3:
+        return nan
+
+    z_idx_arr, y_idx_arr, x_idx_arr = np.where(maski)
+    z0, z1 = int(z_idx_arr.min()), int(z_idx_arr.max()) + 1
+    y0, y1 = int(y_idx_arr.min()), int(y_idx_arr.max()) + 1
+    x0, x1 = int(x_idx_arr.min()), int(x_idx_arr.max()) + 1
+    maski_crop = maski[z0:z1, y0:y1, x0:x1]
+    zu_crop    = zu[z0:z1]
+
+    dz_med = float(np.median(np.diff(zu)))
+    z_uniform = np.arange(zu_crop[0], zu_crop[-1] + dz_med * 0.5, dz_med) if len(zu_crop) > 1 else zu_crop.copy()
+    z_idx = np.clip(np.searchsorted(zu_crop, z_uniform, side='left'), 0, maski_crop.shape[0] - 1)
+    maski_uniform = maski_crop[z_idx, :, :]
+
+    skel    = skeletonize(maski_uniform).astype(bool)
+    edt     = distance_transform_edt(maski_uniform, sampling=(dz_med, dy, dx))
+    skel_edt = edt[skel]
+    return float(2.0 * np.mean(skel_edt)) if skel_edt.size > 0 else nan
+
+
+def laske_kaarevuus(konteksti: dict) -> float:
+    '''Pyörteen keskimääräinen Mengerin kaarevuus luurankopisteissä.
+
+    Käyttää: 'maski', 'dx', 'dy', 'zu'
+    '''
+    from scipy.ndimage import convolve
+    try:
+        from skimage.morphology import skeletonize
+    except ImportError:
+        raise ImportError(
+            'scikit-image puuttuu. Asenna se komennolla: sudo apt install python3-skimage'
+        )
+
+    maski = konteksti['maski']
+    dx    = konteksti['dx']
+    dy    = konteksti['dy']
+    zu    = konteksti['zu']
+    nan   = float('nan')
+
+    if maski.sum() < 3:
+        return nan
+
+    z_idx_arr, y_idx_arr, x_idx_arr = np.where(maski)
+    z0, z1 = int(z_idx_arr.min()), int(z_idx_arr.max()) + 1
+    y0, y1 = int(y_idx_arr.min()), int(y_idx_arr.max()) + 1
+    x0, x1 = int(x_idx_arr.min()), int(x_idx_arr.max()) + 1
+    maski_crop = maski[z0:z1, y0:y1, x0:x1]
+    zu_crop    = zu[z0:z1]
+
+    dz_med = float(np.median(np.diff(zu)))
+    z_uniform = np.arange(zu_crop[0], zu_crop[-1] + dz_med * 0.5, dz_med) if len(zu_crop) > 1 else zu_crop.copy()
+    z_idx = np.clip(np.searchsorted(zu_crop, z_uniform, side='left'), 0, maski_crop.shape[0] - 1)
+    maski_uniform = maski_crop[z_idx, :, :]
+
+    skel     = skeletonize(maski_uniform).astype(bool)
+    skel_pts = np.argwhere(skel)
+    if skel_pts.shape[0] < 2:
+        return nan
+
+    pts_phys = skel_pts * np.array([dz_med, dy, dx], dtype=float)
+
+    kern     = np.ones((3, 3, 3), dtype=np.uint8)
+    naap_lkm = convolve(skel.astype(np.uint8), kern, mode='constant', cval=0)
+    endpoints = np.where(naap_lkm[skel] <= 2)[0]
+    start_idx = int(endpoints[0]) if len(endpoints) > 0 else 0
+
+    N       = len(pts_phys)
+    visited = np.zeros(N, dtype=bool)
+    order   = []
+    cur     = start_idx
+    while len(order) < N:
+        order.append(cur)
+        visited[cur] = True
+        dists = np.linalg.norm(pts_phys - pts_phys[cur], axis=1)
+        dists[visited] = np.inf
+        nxt = int(np.argmin(dists))
+        if dists[nxt] == np.inf:
+            break
+        cur = nxt
+
+    ordered_pts = pts_phys[order]
+    if len(ordered_pts) < 3:
+        return nan
+
+    kappas = []
+    for i in range(1, len(ordered_pts) - 1):
+        A = ordered_pts[i - 1]
+        B = ordered_pts[i]
+        C = ordered_pts[i + 1]
+        a = np.linalg.norm(C - B)
+        b = np.linalg.norm(B - A)
+        c = np.linalg.norm(C - A)
+        denom = a * b * c
+        if denom > 0:
+            area = 0.5 * np.linalg.norm(np.cross(C - A, B - A))
+            kappas.append(4.0 * area / denom)
+    return float(np.mean(kappas)) if kappas else nan
+
+
+# ---------------------------------------------------------------------------
+# Registry — add new quantities here
+# ---------------------------------------------------------------------------
+
+OMINAISUUDET: list = [
+    Ominaisuus('tilavuus',  laske_tilavuus,  'geometria', 'Tilavuus',              'm³'),
+    Ominaisuus('pituus',    laske_pituus,    'geometria', 'Kokonaispituus',         'm'),
+    Ominaisuus('paksuus',   laske_paksuus,   'geometria', 'Keskimääräinen paksuus', 'm'),
+    Ominaisuus('kaarevuus', laske_kaarevuus, 'geometria', 'Kaarevuus',              'm⁻¹'),
+]
+
+
+# ---------------------------------------------------------------------------
+# Wrapper and plotting
+# ---------------------------------------------------------------------------
+
+def laske_pyörteen_ominaisuudet(konteksti: dict) -> dict:
+    '''Laskee kaikki rekisteröidyt pyörteen ominaisuudet yhdellä aika-askeleella.
 
     Args:
-        ominaisuus_lista: list of dicts with keys 'aika', 'tilavuus', 'pituus',
-                          'paksuus', 'kaarevuus', järjestettynä ajan mukaan
-        kuvatiedosto: str, tulostiedoston nimi (.png)
+        konteksti: dict, sisältää laskennan tarvitsemat tiedot (ks. per-quantity
+                   funktioiden docstringit käytetyistä avaimista)
+
+    Returns:
+        dict, avaimet OMINAISUUDET-rekisterin mukaan, arvot float tai nan
+    '''
+    return {omn.avain: omn.funktio(konteksti) for omn in OMINAISUUDET}
+
+
+def piirra_ominaisuudet(ominaisuus_lista: list, kuvatiedostopohja: str) -> None:
+    '''Piirtää pyörteen ominaisuudet ajan funktiona, yksi PNG-tiedosto per teema.
+
+    Args:
+        ominaisuus_lista: list of dicts with keys 'aika' + OMINAISUUDET avaimet,
+                          järjestettynä ajan mukaan
+        kuvatiedostopohja: str, tiedostopohjan alku ilman päätettä,
+                           esim. 'tulokset/pyörre_ominaisuudet'
+                           → 'tulokset/pyörre_ominaisuudet_geometria.png'
     '''
     import matplotlib.pyplot as plt
 
+    teemat: dict = {}
+    for omn in OMINAISUUDET:
+        teemat.setdefault(omn.teema, []).append(omn)
+
     ajat = [d['aika'] for d in ominaisuus_lista]
-    tilavuudet = [d['tilavuus'] for d in ominaisuus_lista]
-    pituudet = [d['pituus'] for d in ominaisuus_lista]
-    paksuudet = [d['paksuus'] for d in ominaisuus_lista]
-    kaarevuudet = [d['kaarevuus'] for d in ominaisuus_lista]
-
-    fig, axes = plt.subplots(2, 2, figsize=(10, 8))
-
-    axes[0, 0].plot(ajat, tilavuudet)
-    axes[0, 0].set_xlabel('Aika (s)')
-    axes[0, 0].set_ylabel('Tilavuus (m³)')
-    axes[0, 0].set_title('Tilavuus')
-
-    axes[0, 1].plot(ajat, pituudet)
-    axes[0, 1].set_xlabel('Aika (s)')
-    axes[0, 1].set_ylabel('Pituus (m)')
-    axes[0, 1].set_title('Kokonaispituus')
-
-    axes[1, 0].plot(ajat, paksuudet)
-    axes[1, 0].set_xlabel('Aika (s)')
-    axes[1, 0].set_ylabel('Paksuus (m)')
-    axes[1, 0].set_title('Keskimääräinen paksuus')
-
-    axes[1, 1].plot(ajat, kaarevuudet)
-    axes[1, 1].set_xlabel('Aika (s)')
-    axes[1, 1].set_ylabel('Kaarevuus (m⁻¹)')
-    axes[1, 1].set_title('Kaarevuus')
-
-    fig.tight_layout()
-    fig.savefig(kuvatiedosto, dpi=150)
-    plt.close(fig)
-    print(f'Ominaisuuskuva tallennettu: {kuvatiedosto}')
+    for teema, lista in teemat.items():
+        n     = len(lista)
+        ncols = 2
+        nrows = (n + 1) // 2
+        fig, axes = plt.subplots(nrows, ncols, figsize=(5 * ncols, 4 * nrows))
+        axes_flat = np.array(axes).flatten()
+        for ax, omn in zip(axes_flat, lista):
+            ax.plot(ajat, [d[omn.avain] for d in ominaisuus_lista])
+            ax.set_xlabel('Aika (s)')
+            ax.set_ylabel(f'{omn.otsikko} ({omn.yksikkö})')
+            ax.set_title(omn.otsikko)
+        for ax in axes_flat[n:]:
+            ax.set_visible(False)
+        fig.tight_layout()
+        tiedosto = f'{kuvatiedostopohja}_{teema}.png'
+        fig.savefig(tiedosto, dpi=150)
+        plt.close(fig)
+        print(f'Ominaisuuskuva tallennettu: {tiedosto}')
