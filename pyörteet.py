@@ -592,6 +592,20 @@ def laske_nopeus_enn_w(konteksti: dict) -> float:
     return float(np.nanmean(w_cc[maski]))
 
 
+def laske_kineettinen_energia(konteksti: dict) -> float:
+    '''Pyörteen kineettinen energia: summa 0.5*(u²+v²+w²) pyörresolujen yli.
+
+    Käyttää: 'maski', 'u_cc', 'v_cc', 'w_cc'
+    '''
+    maski = konteksti['maski']
+    if not maski.any():
+        return float('nan')
+    u_cc = konteksti['u_cc']
+    v_cc = konteksti['v_cc']
+    w_cc = konteksti['w_cc']
+    return float(np.nansum(0.5 * (u_cc[maski]**2 + v_cc[maski]**2 + w_cc[maski]**2)))
+
+
 # ---------------------------------------------------------------------------
 # Registry — add new quantities here
 # ---------------------------------------------------------------------------
@@ -610,6 +624,8 @@ OMINAISUUDET: list = [
     Ominaisuus('nopeus_tot_u', None,               'nopeus', 'Nopeus', 'm s⁻¹', 'nopeus', 'u (tot.)', '-',  'C0'),
     Ominaisuus('nopeus_tot_v', None,               'nopeus', 'Nopeus', 'm s⁻¹', 'nopeus', 'v (tot.)', '-',  'C1'),
     Ominaisuus('nopeus_tot_w', None,               'nopeus', 'Nopeus', 'm s⁻¹', 'nopeus', 'w (tot.)', '-',  'C2'),
+    # Kinetic energy
+    Ominaisuus('kineettinen_energia', laske_kineettinen_energia, 'energia', 'Kineettinen energia', 'm² s⁻²'),
 ]
 
 
