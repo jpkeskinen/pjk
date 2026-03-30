@@ -564,7 +564,7 @@ def laske_nopeus_enn_u(konteksti: dict) -> float:
     u_cc  = konteksti['u_cc']
     if not maski.any():
         return float('nan')
-    return float(np.mean(u_cc[maski]))
+    return float(np.nanmean(u_cc[maski]))
 
 
 def laske_nopeus_enn_v(konteksti: dict) -> float:
@@ -576,7 +576,7 @@ def laske_nopeus_enn_v(konteksti: dict) -> float:
     v_cc  = konteksti['v_cc']
     if not maski.any():
         return float('nan')
-    return float(np.mean(v_cc[maski]))
+    return float(np.nanmean(v_cc[maski]))
 
 
 def laske_nopeus_enn_w(konteksti: dict) -> float:
@@ -588,7 +588,7 @@ def laske_nopeus_enn_w(konteksti: dict) -> float:
     w_cc  = konteksti['w_cc']
     if not maski.any():
         return float('nan')
-    return float(np.mean(w_cc[maski]))
+    return float(np.nanmean(w_cc[maski]))
 
 
 # ---------------------------------------------------------------------------
