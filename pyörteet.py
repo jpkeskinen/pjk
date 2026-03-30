@@ -618,14 +618,14 @@ OMINAISUUDET: list = [
     Ominaisuus('kaarevuus', laske_kaarevuus, 'geometria', 'Kaarevuus',              'm⁻¹'),
     # Velocity — predicted (mean over vortex cells, dashed) and realised (centroid displacement / dt, solid)
     # All six share one subplot; linestyle distinguishes type, label distinguishes component.
-    Ominaisuus('nopeus_enn_u', laske_nopeus_enn_u, 'nopeus', 'Nopeus', 'm s⁻¹', 'nopeus', 'u (enn.)', '--', 'C0'),
-    Ominaisuus('nopeus_enn_v', laske_nopeus_enn_v, 'nopeus', 'Nopeus', 'm s⁻¹', 'nopeus', 'v (enn.)', '--', 'C1'),
-    Ominaisuus('nopeus_enn_w', laske_nopeus_enn_w, 'nopeus', 'Nopeus', 'm s⁻¹', 'nopeus', 'w (enn.)', '--', 'C2'),
-    Ominaisuus('nopeus_tot_u', None,               'nopeus', 'Nopeus', 'm s⁻¹', 'nopeus', 'u (tot.)', '-',  'C0'),
-    Ominaisuus('nopeus_tot_v', None,               'nopeus', 'Nopeus', 'm s⁻¹', 'nopeus', 'v (tot.)', '-',  'C1'),
-    Ominaisuus('nopeus_tot_w', None,               'nopeus', 'Nopeus', 'm s⁻¹', 'nopeus', 'w (tot.)', '-',  'C2'),
+    Ominaisuus('nopeus_enn_u', laske_nopeus_enn_u, 'dynamiikka', 'Nopeus', 'm s⁻¹', 'dynamiikka', 'u (enn.)', '--', 'C0'),
+    Ominaisuus('nopeus_enn_v', laske_nopeus_enn_v, 'dynamiikka', 'Nopeus', 'm s⁻¹', 'dynamiikka', 'v (enn.)', '--', 'C1'),
+    Ominaisuus('nopeus_enn_w', laske_nopeus_enn_w, 'dynamiikka', 'Nopeus', 'm s⁻¹', 'dynamiikka', 'w (enn.)', '--', 'C2'),
+    Ominaisuus('nopeus_tot_u', None,               'dynamiikka', 'Nopeus', 'm s⁻¹', 'dynamiikka', 'u (tot.)', '-',  'C0'),
+    Ominaisuus('nopeus_tot_v', None,               'dynamiikka', 'Nopeus', 'm s⁻¹', 'dynamiikka', 'v (tot.)', '-',  'C1'),
+    Ominaisuus('nopeus_tot_w', None,               'dynamiikka', 'Nopeus', 'm s⁻¹', 'dynamiikka', 'w (tot.)', '-',  'C2'),
     # Kinetic energy
-    Ominaisuus('kineettinen_energia', laske_kineettinen_energia, 'energia', 'Kineettinen energia', 'm² s⁻²'),
+    Ominaisuus('kineettinen_energia', laske_kineettinen_energia, 'dynamiikka', 'Kineettinen energia', 'm² s⁻²'),
 ]
 
 
