@@ -325,6 +325,7 @@ class Ominaisuus(NamedTuple):
     subplot_avain: str  = None      # if set, quantities with the same key share one subplot
     label:         str  = None      # legend label when multiple lines share a subplot
     linestyle:     str  = '-'       # matplotlib linestyle, e.g. '--' for predicted
+    vari:          str  = None      # matplotlib color; None = auto-cycle per subplot
 
 
 # ---------------------------------------------------------------------------
@@ -603,12 +604,12 @@ OMINAISUUDET: list = [
     Ominaisuus('kaarevuus', laske_kaarevuus, 'geometria', 'Kaarevuus',              'm⁻¹'),
     # Velocity — predicted (mean over vortex cells, dashed) and realised (centroid displacement / dt, solid)
     # All six share one subplot; linestyle distinguishes type, label distinguishes component.
-    Ominaisuus('nopeus_enn_u', laske_nopeus_enn_u, 'nopeus', 'Nopeus', 'm s⁻¹', 'nopeus', 'u (enn.)', '--'),
-    Ominaisuus('nopeus_enn_v', laske_nopeus_enn_v, 'nopeus', 'Nopeus', 'm s⁻¹', 'nopeus', 'v (enn.)', '--'),
-    Ominaisuus('nopeus_enn_w', laske_nopeus_enn_w, 'nopeus', 'Nopeus', 'm s⁻¹', 'nopeus', 'w (enn.)', '--'),
-    Ominaisuus('nopeus_tot_u', None,               'nopeus', 'Nopeus', 'm s⁻¹', 'nopeus', 'u (tot.)', '-'),
-    Ominaisuus('nopeus_tot_v', None,               'nopeus', 'Nopeus', 'm s⁻¹', 'nopeus', 'v (tot.)', '-'),
-    Ominaisuus('nopeus_tot_w', None,               'nopeus', 'Nopeus', 'm s⁻¹', 'nopeus', 'w (tot.)', '-'),
+    Ominaisuus('nopeus_enn_u', laske_nopeus_enn_u, 'nopeus', 'Nopeus', 'm s⁻¹', 'nopeus', 'u (enn.)', '--', 'C0'),
+    Ominaisuus('nopeus_enn_v', laske_nopeus_enn_v, 'nopeus', 'Nopeus', 'm s⁻¹', 'nopeus', 'v (enn.)', '--', 'C1'),
+    Ominaisuus('nopeus_enn_w', laske_nopeus_enn_w, 'nopeus', 'Nopeus', 'm s⁻¹', 'nopeus', 'w (enn.)', '--', 'C2'),
+    Ominaisuus('nopeus_tot_u', None,               'nopeus', 'Nopeus', 'm s⁻¹', 'nopeus', 'u (tot.)', '-',  'C0'),
+    Ominaisuus('nopeus_tot_v', None,               'nopeus', 'Nopeus', 'm s⁻¹', 'nopeus', 'v (tot.)', '-',  'C1'),
+    Ominaisuus('nopeus_tot_w', None,               'nopeus', 'Nopeus', 'm s⁻¹', 'nopeus', 'w (tot.)', '-',  'C2'),
 ]
 
 
@@ -726,7 +727,8 @@ def piirra_ominaisuudet(ominaisuus_lista: list, kuvatiedostopohja: str) -> None:
         for ax, (_, grp) in zip(axes_flat, subplot_grupit.items()):
             for omn in grp:
                 arvot = [d.get(omn.avain, float('nan')) for d in ominaisuus_lista]
-                ax.plot(ajat, arvot, label=omn.label, linestyle=omn.linestyle)
+                ax.plot(ajat, arvot, label=omn.label, linestyle=omn.linestyle,
+                        color=omn.vari)
             ax.set_xlabel('Aika (s)')
             ax.set_ylabel(f'{grp[0].otsikko} ({grp[0].yksikkö})')
             ax.set_title(grp[0].otsikko)
