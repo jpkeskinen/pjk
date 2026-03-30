@@ -278,8 +278,6 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
     Pnk, _ = label(xr.where(QD>Qa,1,0))
     Pn, Pl = harvennus(Pnk, max(1,int(Q_koko)))
     ds_pyörre2 = xr.DataArray(Pn,coords=QD.coords,dims=QD.dims).rename('pyörre').expand_dims('time')
-    if debug:
-        ds_pyörre2.to_netcdf('P2.nc')
     ds_interpoloitup = xr.Dataset({v: ds_alue[v].reset_coords(drop=True) for v in ['u', 'v', 'w']}).interp(
         xu=xr.DataArray(ds_alue.x.values, dims='x'),
         yv=xr.DataArray(ds_alue.y.values, dims='y'),
@@ -308,7 +306,6 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
         Pn[Pn==i_pyörre2] = i_pyörre
         ds_pyörre3 = xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).rename('pyörre').expand_dims('time')
         if debug:
-            ds_pyörre3.to_netcdf('P3.nc')
             print(f'Valittu pyörre {i_pyörre2}')
 
         return ds_pyörre3

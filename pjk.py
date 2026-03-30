@@ -183,7 +183,7 @@ def lad3d_komento(pids_tiedosto, data_tiedosto, nest, ladnimi):
 @click.option('-p', '--pyorre', 'pyörre_sija', default=None, type=int,
               help='Seurattavan pyörteen kokojärjestysnumero, 1=suurin (oletus: 10; --alue-tilassa: paikallinen järjestys)')
 @click.option('-d', '--debug', is_flag=True,
-              help='Tallenna välivaiheet tiedostoihin P0.nc–P3.nc')
+              help='Tulosta lisätietoja pyörteiden tunnistuksesta ja seurannasta')
 @click.option('--alue', nargs=6, type=float, default=None, metavar='XMIN XMAX YMIN YMAX ZMIN ZMAX',
               help='Seurattavien pyörteiden hakualue koordinaatteina')
 @click.option('-o', '--output', 'output', default='pyörteet.nc', show_default=True,
@@ -232,9 +232,6 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
             print(f'Löydettiin {len(alue_pyörteet)} pyörrettä hakualueelta.')
             if not alue_pyörteet:
                 raise click.ClickException('Hakualueelta ei löytynyt pyörteitä.')
-            if debug:
-                xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).rename('pyörre').to_netcdf('P0.nc')
-
             from collections import defaultdict
             temp_tiedostot = []
             aika_ryhmät = defaultdict(list)
@@ -316,12 +313,8 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                     pilkm[i - 1] = np.count_nonzero(Pn == i)
                 pi = np.argmax(pilkm == np.sort(pilkm)[-pyörre_sija]) + 1
                 print(f'Valittu pyörre: kokosija {pyörre_sija}/{Pl}, koko {int(pilkm[pi-1])} hilapistettä.')
-            if debug:
-                xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).rename('pyörre').to_netcdf('P0.nc')
             Pn[Pn != pi] = 0
             Pxr = xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).rename('pyörre').expand_dims('time')
-            if debug:
-                Pxr.to_netcdf('P1.nc')
 
             if ominaisuudet:
                 ominaisuus_lista = []
