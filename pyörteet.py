@@ -361,12 +361,22 @@ def laske_tilavuus(konteksti: dict) -> float:
     return float(dx * dy * np.dot(counts_per_layer, dz_full))
 
 
-def laske_pituus(konteksti: dict) -> float:
-    '''Pyörteen luurankopituus (lähimmän naapurin polku isotrooppisessa hilassa).
+def _valmistele_luuranko(konteksti: dict) -> None:
+    '''Laskee luurankoon perustuvat jaetut väliarvot ja tallentaa ne kontekstiin.
+
+    Kutsutaan kerran per aika-askel laske_pyörteen_ominaisuudet-funktiossa ennen
+    per-quantity-funktioiden kutsumista. Funktiot laske_pituus, laske_paksuus ja
+    laske_kaarevuus käyttävät tallennettuja arvoja; ne laskevat ne itse vain
+    itsenäiskutsuissa (kun '_luuranko'-avain puuttuu kontekstista).
+
+    Tallentaa konteksti['_luuranko']:
+        None  — pyörteessä alle 3 hilapistettä
+        dict  — avaimet: maski_uniform, dz_med, skel, edt, ordered_pts
+                ordered_pts on None, jos luurangossa alle 2 pistettä
 
     Käyttää: 'maski', 'dx', 'dy', 'zu'
     '''
-    from scipy.ndimage import convolve
+    from scipy.ndimage import distance_transform_edt, convolve
     try:
         from skimage.morphology import skeletonize
     except ImportError:
@@ -378,32 +388,37 @@ def laske_pituus(konteksti: dict) -> float:
     dx    = konteksti['dx']
     dy    = konteksti['dy']
     zu    = konteksti['zu']
-    nan   = float('nan')
 
     if maski.sum() < 3:
-        return nan
+        konteksti['_luuranko'] = None
+        return
 
     z_idx_arr, y_idx_arr, x_idx_arr = np.where(maski)
     z0, z1 = int(z_idx_arr.min()), int(z_idx_arr.max()) + 1
     y0, y1 = int(y_idx_arr.min()), int(y_idx_arr.max()) + 1
     x0, x1 = int(x_idx_arr.min()), int(x_idx_arr.max()) + 1
-    maski_crop  = maski[z0:z1, y0:y1, x0:x1]
-    zu_crop     = zu[z0:z1]
+    maski_crop = maski[z0:z1, y0:y1, x0:x1]
+    zu_crop    = zu[z0:z1]
 
-    dz_med = float(np.median(np.diff(zu)))
+    dz_med    = float(np.median(np.diff(zu)))
     z_uniform = np.arange(zu_crop[0], zu_crop[-1] + dz_med * 0.5, dz_med) if len(zu_crop) > 1 else zu_crop.copy()
-    z_idx = np.clip(np.searchsorted(zu_crop, z_uniform, side='left'), 0, maski_crop.shape[0] - 1)
+    z_idx     = np.clip(np.searchsorted(zu_crop, z_uniform, side='left'), 0, maski_crop.shape[0] - 1)
     maski_uniform = maski_crop[z_idx, :, :]
 
     skel     = skeletonize(maski_uniform).astype(bool)
     skel_pts = np.argwhere(skel)
+    edt      = distance_transform_edt(maski_uniform, sampling=(dz_med, dy, dx))
+
     if skel_pts.shape[0] < 2:
-        return nan
+        konteksti['_luuranko'] = {
+            'maski_uniform': maski_uniform, 'dz_med': dz_med,
+            'skel': skel, 'edt': edt, 'ordered_pts': None,
+        }
+        return
 
-    pts_phys = skel_pts * np.array([dz_med, dy, dx], dtype=float)
-
-    kern     = np.ones((3, 3, 3), dtype=np.uint8)
-    naap_lkm = convolve(skel.astype(np.uint8), kern, mode='constant', cval=0)
+    pts_phys  = skel_pts * np.array([dz_med, dy, dx], dtype=float)
+    kern      = np.ones((3, 3, 3), dtype=np.uint8)
+    naap_lkm  = convolve(skel.astype(np.uint8), kern, mode='constant', cval=0)
     endpoints = np.where(naap_lkm[skel] <= 2)[0]
     start_idx = int(endpoints[0]) if len(endpoints) > 0 else 0
 
@@ -421,7 +436,26 @@ def laske_pituus(konteksti: dict) -> float:
             break
         cur = nxt
 
-    ordered_pts = pts_phys[order]
+    konteksti['_luuranko'] = {
+        'maski_uniform': maski_uniform, 'dz_med': dz_med,
+        'skel': skel, 'edt': edt, 'ordered_pts': pts_phys[order],
+    }
+
+
+def laske_pituus(konteksti: dict) -> float:
+    '''Pyörteen luurankopituus (lähimmän naapurin polku isotrooppisessa hilassa).
+
+    Käyttää: 'maski', 'dx', 'dy', 'zu'
+    (tai konteksti['_luuranko'] jos esilaskettu)
+    '''
+    if '_luuranko' not in konteksti:
+        _valmistele_luuranko(konteksti)
+    lr = konteksti['_luuranko']
+    if lr is None:
+        return float('nan')
+    ordered_pts = lr['ordered_pts']
+    if ordered_pts is None or len(ordered_pts) < 2:
+        return float('nan')
     return float(np.sum(np.linalg.norm(np.diff(ordered_pts, axis=0), axis=1)))
 
 
@@ -431,106 +465,33 @@ def laske_paksuus(konteksti: dict) -> float:
     Paksuus = 2 × (etäisyysmuunnoksen keskiarvo luurankopisteissä).
 
     Käyttää: 'maski', 'dx', 'dy', 'zu'
+    (tai konteksti['_luuranko'] jos esilaskettu)
     '''
-    from scipy.ndimage import distance_transform_edt
-    try:
-        from skimage.morphology import skeletonize
-    except ImportError:
-        raise ImportError(
-            'scikit-image puuttuu. Asenna se komennolla: sudo apt install python3-skimage'
-        )
-
-    maski = konteksti['maski']
-    dx    = konteksti['dx']
-    dy    = konteksti['dy']
-    zu    = konteksti['zu']
-    nan   = float('nan')
-
-    if maski.sum() < 3:
-        return nan
-
-    z_idx_arr, y_idx_arr, x_idx_arr = np.where(maski)
-    z0, z1 = int(z_idx_arr.min()), int(z_idx_arr.max()) + 1
-    y0, y1 = int(y_idx_arr.min()), int(y_idx_arr.max()) + 1
-    x0, x1 = int(x_idx_arr.min()), int(x_idx_arr.max()) + 1
-    maski_crop = maski[z0:z1, y0:y1, x0:x1]
-    zu_crop    = zu[z0:z1]
-
-    dz_med = float(np.median(np.diff(zu)))
-    z_uniform = np.arange(zu_crop[0], zu_crop[-1] + dz_med * 0.5, dz_med) if len(zu_crop) > 1 else zu_crop.copy()
-    z_idx = np.clip(np.searchsorted(zu_crop, z_uniform, side='left'), 0, maski_crop.shape[0] - 1)
-    maski_uniform = maski_crop[z_idx, :, :]
-
-    skel    = skeletonize(maski_uniform).astype(bool)
-    edt     = distance_transform_edt(maski_uniform, sampling=(dz_med, dy, dx))
-    skel_edt = edt[skel]
-    return float(2.0 * np.mean(skel_edt)) if skel_edt.size > 0 else nan
+    if '_luuranko' not in konteksti:
+        _valmistele_luuranko(konteksti)
+    lr = konteksti['_luuranko']
+    if lr is None:
+        return float('nan')
+    skel_edt = lr['edt'][lr['skel']]
+    return float(2.0 * np.mean(skel_edt)) if skel_edt.size > 0 else float('nan')
 
 
 def laske_kaarevuus(konteksti: dict) -> float:
     '''Pyörteen keskimääräinen Mengerin kaarevuus luurankopisteissä.
 
     Käyttää: 'maski', 'dx', 'dy', 'zu'
+    (tai konteksti['_luuranko'] jos esilaskettu)
     '''
-    from scipy.ndimage import convolve
-    try:
-        from skimage.morphology import skeletonize
-    except ImportError:
-        raise ImportError(
-            'scikit-image puuttuu. Asenna se komennolla: sudo apt install python3-skimage'
-        )
+    if '_luuranko' not in konteksti:
+        _valmistele_luuranko(konteksti)
+    lr = konteksti['_luuranko']
+    if lr is None:
+        return float('nan')
+    ordered_pts = lr['ordered_pts']
+    if ordered_pts is None or len(ordered_pts) < 3:
+        return float('nan')
 
-    maski = konteksti['maski']
-    dx    = konteksti['dx']
-    dy    = konteksti['dy']
-    zu    = konteksti['zu']
-    nan   = float('nan')
-
-    if maski.sum() < 3:
-        return nan
-
-    z_idx_arr, y_idx_arr, x_idx_arr = np.where(maski)
-    z0, z1 = int(z_idx_arr.min()), int(z_idx_arr.max()) + 1
-    y0, y1 = int(y_idx_arr.min()), int(y_idx_arr.max()) + 1
-    x0, x1 = int(x_idx_arr.min()), int(x_idx_arr.max()) + 1
-    maski_crop = maski[z0:z1, y0:y1, x0:x1]
-    zu_crop    = zu[z0:z1]
-
-    dz_med = float(np.median(np.diff(zu)))
-    z_uniform = np.arange(zu_crop[0], zu_crop[-1] + dz_med * 0.5, dz_med) if len(zu_crop) > 1 else zu_crop.copy()
-    z_idx = np.clip(np.searchsorted(zu_crop, z_uniform, side='left'), 0, maski_crop.shape[0] - 1)
-    maski_uniform = maski_crop[z_idx, :, :]
-
-    skel     = skeletonize(maski_uniform).astype(bool)
-    skel_pts = np.argwhere(skel)
-    if skel_pts.shape[0] < 2:
-        return nan
-
-    pts_phys = skel_pts * np.array([dz_med, dy, dx], dtype=float)
-
-    kern     = np.ones((3, 3, 3), dtype=np.uint8)
-    naap_lkm = convolve(skel.astype(np.uint8), kern, mode='constant', cval=0)
-    endpoints = np.where(naap_lkm[skel] <= 2)[0]
-    start_idx = int(endpoints[0]) if len(endpoints) > 0 else 0
-
-    N       = len(pts_phys)
-    visited = np.zeros(N, dtype=bool)
-    order   = []
-    cur     = start_idx
-    while len(order) < N:
-        order.append(cur)
-        visited[cur] = True
-        dists = np.linalg.norm(pts_phys - pts_phys[cur], axis=1)
-        dists[visited] = np.inf
-        nxt = int(np.argmin(dists))
-        if dists[nxt] == np.inf:
-            break
-        cur = nxt
-
-    ordered_pts = pts_phys[order]
-    if len(ordered_pts) < 3:
-        return nan
-
+    nan = float('nan')
     kappas = []
     for i in range(1, len(ordered_pts) - 1):
         A = ordered_pts[i - 1]
@@ -679,6 +640,7 @@ def laske_pyörteen_ominaisuudet(konteksti: dict) -> dict:
         dict, avaimet OMINAISUUDET-rekisterin mukaan (ei None-funktion avaimia)
         + apuavaimet '_kesk_x', '_kesk_y', '_kesk_z'
     '''
+    _valmistele_luuranko(konteksti)  # compute once; laske_pituus/paksuus/kaarevuus reuse it
     omn = {o.avain: o.funktio(konteksti) for o in OMINAISUUDET if o.funktio is not None}
     omn.update(laske_apu_ominaisuudet(konteksti))
     return omn

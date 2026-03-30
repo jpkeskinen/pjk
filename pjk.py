@@ -338,16 +338,16 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                             _pxr_x  = Pxr_uusi.coords['x'].values
                             _pxr_y  = Pxr_uusi.coords['y'].values
                             _pxr_zu = Pxr_uusi.coords['zu_3d'].values
-                            _ds_t   = ds.sel(time=float(Pxr_uusi.time.values[0]),
-                                             method='nearest').compute()
-                            _ds_sub = _ds_t.sel(
+                            _ds_sub = ds.sel(
+                                time=float(Pxr_uusi.time.values[0]), method='nearest'
+                            ).sel(
                                 x=slice(_pxr_x[0], _pxr_x[-1]),
                                 xu=slice(_pxr_x[0], _pxr_x[-1]),
                                 y=slice(_pxr_y[0], _pxr_y[-1]),
                                 yv=slice(_pxr_y[0], _pxr_y[-1]),
                                 zu_3d=slice(_pxr_zu[0], _pxr_zu[-1]),
                                 zw_3d=slice(_pxr_zu[0], _pxr_zu[-1]),
-                            )
+                            ).compute()
                             _ds_vel = xr.Dataset(
                                 {v: _ds_sub[v].reset_coords(drop=True) for v in ['u', 'v', 'w']}
                             ).interp(
