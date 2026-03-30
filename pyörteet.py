@@ -258,6 +258,26 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
     xma1 = xma0 - 0.5*vk0*dt
     xmi1 = xmi0 - 0.5*vk0*dt
 
+    # Referenssipyörteen ominaisuudet pisteytykseen
+    _x_ref  = ds_sub_stag.coords['x'].values
+    _y_ref  = ds_sub_stag.coords['y'].values
+    _zu_ref = ds_sub_stag.coords['zu_3d'].values
+    _konteksti_ref = {
+        'maski':    (ds_pyörre_sub.values == i_pyörre).astype(bool),
+        'dx':       float(_x_ref[1] - _x_ref[0]) if len(_x_ref) > 1 else 1.0,
+        'dy':       float(_y_ref[1] - _y_ref[0]) if len(_y_ref) > 1 else 1.0,
+        'x': _x_ref, 'y': _y_ref, 'zu': _zu_ref,
+        'u_cc':     dsi_sub['u'].values,
+        'v_cc':     dsi_sub['v'].values,
+        'w_cc':     dsi_sub['w'].values,
+        'ds_stagn': xr.Dataset({v: ds_sub_stag[v].reset_coords(drop=True) for v in ['u', 'v', 'w']}),
+    }
+    _omn_ref     = laske_pyörteen_ominaisuudet(_konteksti_ref)
+    tilavuus_ref = _omn_ref.get('tilavuus',            float('nan'))
+    ke_ref       = _omn_ref.get('kineettinen_energia',  float('nan'))
+    vort_ref     = _omn_ref.get('pyörteysmagnituudi',   float('nan'))
+    del _x_ref, _y_ref, _zu_ref, _konteksti_ref, _omn_ref
+
     xd = xma1 - xmi1
 
     del xk0
@@ -283,6 +303,16 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
         yv=xr.DataArray(ds_alue.y.values, dims='y'),
         zw_3d=xr.DataArray(ds_alue.zu_3d.values, dims='zu_3d')
     )
+    x_vals    = QD.coords['x'].values
+    y_vals    = QD.coords['y'].values
+    zu_vals   = QD.coords['zu_3d'].values
+    dx_k      = float(x_vals[1] - x_vals[0])  if len(x_vals)  > 1 else 1.0
+    dy_k      = float(y_vals[1] - y_vals[0])  if len(y_vals)  > 1 else 1.0
+    ds_stagn_k = xr.Dataset({v: ds_alue[v].reset_coords(drop=True) for v in ['u', 'v', 'w']})
+    u_cc      = ds_interpoloitup['u'].values
+    v_cc      = ds_interpoloitup['v'].values
+    w_cc      = ds_interpoloitup['w'].values
+    pn_sq     = ds_pyörre2.squeeze().values
     kandidaatit = []
     for i in range(1, Pl + 1):
         xk0, xma0, xmi0, vk0 = sijainti_ja_nopeus(ds_interpoloitup, ds_pyörre2, i)
@@ -297,36 +327,60 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
     lahimmat = kandidaatit[:N_kandidaatit]
 
     if lahimmat:
-        etmin, i_pyörre2 = lahimmat[0]
+        # Lasketaan ruudukon etäisyysnormaali
+        dz_vals = np.diff(zu_vals)
+        dz_k    = float(np.mean(dz_vals)) if len(dz_vals) > 0 else 1.0
+        dg      = (dx_k * dy_k * dz_k) ** (1/3)
+
+        # Lasketaan kandidaattien ominaisuudet
+        kand_omn = []
+        for _, ik in lahimmat:
+            konteksti_k = {
+                'maski':    (pn_sq == ik).astype(bool),
+                'dx': dx_k, 'dy': dy_k,
+                'x': x_vals, 'y': y_vals, 'zu': zu_vals,
+                'u_cc': u_cc, 'v_cc': v_cc, 'w_cc': w_cc,
+                'ds_stagn': ds_stagn_k,
+            }
+            kand_omn.append(laske_pyörteen_ominaisuudet(konteksti_k))
+
+        def _suhde(val, ref):
+            '''Suhteellinen poikkeama |val - ref| / |ref|; NaN jos ref on 0 tai NaN.'''
+            if np.isfinite(ref) and ref != 0.0:
+                return abs(val - ref) / abs(ref)
+            return float('nan')
+
+        # Pisteytys: normaalistettu etäisyys + suhteelliset poikkeamat ominaisuuksissa
+        pisteet = []
+        for (et, ik), omn_k in zip(lahimmat, kand_omn):
+            s_et   = et / dg
+            s_vol  = _suhde(omn_k.get('tilavuus',            float('nan')), tilavuus_ref)
+            s_ke   = _suhde(omn_k.get('kineettinen_energia', float('nan')), ke_ref)
+            s_vort = _suhde(omn_k.get('pyörteysmagnituudi',  float('nan')), vort_ref)
+            osat   = [t for t in (s_et, s_vol, s_ke, s_vort) if np.isfinite(t)]
+            pisteet.append(sum(osat))
+            if debug:
+                print(
+                    f'Pyörre {ik}: pisteet {sum(osat):.3f} '
+                    f'(et={s_et:.3f}, vol={s_vol:.3f}, ke={s_ke:.3f}, vort={s_vort:.3f})'
+                )
+
+        paras_k  = int(np.argmin(pisteet))
+        _, i_pyörre2 = lahimmat[paras_k]
+
         if debug and len(lahimmat) > 1:
-            etmin_ref = lahimmat[0][0]
-            suhteelliset = [f'{et/etmin_ref:.2f}' for et, _ in lahimmat[1:]]
-            print(f'Pyörre {i_pyörre}: {len(lahimmat)-1} muun lähimmän kandidaatin suhteelliset etäisyydet: {", ".join(suhteelliset)}')
+            paras_pisteet = pisteet[paras_k]
+            suhteelliset  = [f'{p/paras_pisteet:.2f}' for j, p in enumerate(pisteet) if j != paras_k]
+            print(f'Pyörre {i_pyörre}: {len(lahimmat)-1} muun lähimmän kandidaatin suhteelliset pisteet: {", ".join(suhteelliset)}')
+
         if debug and kandidaatit_out is not None:
-            x_vals = QD.coords['x'].values
-            y_vals = QD.coords['y'].values
-            zu_vals = QD.coords['zu_3d'].values
-            dx_k = float(x_vals[1] - x_vals[0]) if len(x_vals) > 1 else 1.0
-            dy_k = float(y_vals[1] - y_vals[0]) if len(y_vals) > 1 else 1.0
-            ds_stagn_k = xr.Dataset({v: ds_alue[v].reset_coords(drop=True) for v in ['u', 'v', 'w']})
-            u_cc = ds_interpoloitup['u'].values
-            v_cc = ds_interpoloitup['v'].values
-            w_cc = ds_interpoloitup['w'].values
             aika_arvo = float(ds_palm.time.isel(time=aika-1).data)
-            pn_sq = ds_pyörre2.squeeze().values
             kand_step = []
-            for _, ik in lahimmat:
-                konteksti_k = {
-                    'maski': (pn_sq == ik).astype(bool),
-                    'dx': dx_k, 'dy': dy_k,
-                    'x': x_vals, 'y': y_vals, 'zu': zu_vals,
-                    'u_cc': u_cc, 'v_cc': v_cc, 'w_cc': w_cc,
-                    'ds_stagn': ds_stagn_k,
-                }
-                omn_k = laske_pyörteen_ominaisuudet(konteksti_k)
+            for omn_k, (_, ik) in zip(kand_omn, lahimmat):
                 omn_k['aika'] = aika_arvo
                 kand_step.append(omn_k)
             kandidaatit_out.append(kand_step)
+
         Pn[Pn!=i_pyörre2] = 0
         Pn[Pn==i_pyörre2] = i_pyörre
         ds_pyörre3 = xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).rename('pyörre').expand_dims('time')
