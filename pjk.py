@@ -22,6 +22,39 @@ def cli():
     pass
 
 
+def _rajaa_koordinaatit(aika_tiedostot, sp_dims, sp_coords):
+    """Laskee kaikkien välitiedostojen ei-nolla-arvojen pienimmän rajaavan alueen.
+
+    Palauttaa uuden sp_coords-sanakirjan, jossa koordinaatit on rajattu
+    minimiarvoiseen alueeseen joka kattaa kaiken ei-nolla-datan.
+    """
+    bounds = {d: [np.inf, -np.inf] for d in sp_dims}
+    for tiedostot in aika_tiedostot.values():
+        for fn in tiedostot:
+            with xr.open_dataarray(fn, decode_timedelta=False) as da:
+                vals = da.squeeze().values
+                mask = vals != 0
+                if not mask.any():
+                    continue
+                for di, d in enumerate(sp_dims):
+                    other_axes = tuple(i for i in range(len(sp_dims)) if i != di)
+                    proj = mask.any(axis=other_axes)
+                    idxs = np.where(proj)[0]
+                    if idxs.size > 0:
+                        coords_d = da.coords[d].values
+                        bounds[d][0] = min(bounds[d][0], float(coords_d[idxs[0]]))
+                        bounds[d][1] = max(bounds[d][1], float(coords_d[idxs[-1]]))
+    uudet = {}
+    for d in sp_dims:
+        lo, hi = bounds[d]
+        if np.isinf(lo):
+            uudet[d] = sp_coords[d]
+        else:
+            maski = (sp_coords[d] >= lo) & (sp_coords[d] <= hi)
+            uudet[d] = sp_coords[d][maski]
+    return uudet
+
+
 def _kirjoita_kehykset(aika_tiedostot, output, spatial_dims, spatial_coords, varnimi='__xarray_dataarray_variable__', attrs=None):
     """Yhdistää aika-askeltiedostot tulostiedostoksi yksi aika-askel kerrallaan.
 
@@ -68,11 +101,20 @@ def _kirjoita_kehykset(aika_tiedostot, output, spatial_dims, spatial_coords, var
                     if vals.shape == spatial_shape:
                         np.maximum(result, vals, out=result)
                     else:
-                        idx = [np.array([coord_idx[d][float(v)]
-                               for v in da.coords[d].values])
-                               for d in spatial_dims]
-                        mesh = np.ix_(*idx)
-                        result[mesh] = np.maximum(result[mesh], vals)
+                        out_idx = []
+                        file_idx = []
+                        for d in spatial_dims:
+                            oi, fi = [], []
+                            for k, v in enumerate(da.coords[d].values):
+                                key = float(v)
+                                if key in coord_idx[d]:
+                                    oi.append(coord_idx[d][key])
+                                    fi.append(k)
+                            out_idx.append(np.array(oi))
+                            file_idx.append(np.array(fi))
+                        mesh = np.ix_(*out_idx)
+                        file_mesh = np.ix_(*file_idx)
+                        result[mesh] = np.maximum(result[mesh], vals[file_mesh])
             time_var[i] = t
             data_var[i] = result
 
@@ -148,7 +190,9 @@ def lad3d_komento(pids_tiedosto, data_tiedosto, nest, ladnimi):
               help='Tulostiedoston nimi')
 @click.option('-m', '--ominaisuudet', is_flag=True,
               help='Laske ja piirrä pyörteen geometriset ominaisuudet ajassa (vain -p-tilassa).')
-def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output, ominaisuudet):
+@click.option('-O', '--ottimoi', is_flag=True,
+              help='Tuota pienempi tulostiedosto rajaamalla netCDF pyörteiden ratojen pienimpään rajaavaan alueeseen.')
+def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output, ominaisuudet, ottimoi):
     """Tunnistaa pyörteet Q-kriteerin avulla ja seuraa niiden ratoja ajassa taaksepäin."""
     import os, sys, xarray as xr, numpy as np
     from scipy.ndimage import label
@@ -233,6 +277,8 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
 
                 sp_dims = list(QD.dims)
                 sp_coords = {d: QD.coords[d].values for d in sp_dims}
+                if ottimoi:
+                    sp_coords = _rajaa_koordinaatit(aika_ryhmät, sp_dims, sp_coords)
                 _kirjoita_kehykset(aika_ryhmät, output, sp_dims, sp_coords, varnimi='pyörre', attrs={'Qa': Qa, 'Qk': Qk})
             finally:
                 for nimi in temp_tiedostot:
@@ -375,6 +421,8 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
 
                 sp_dims = list(QD.dims)
                 sp_coords = {d: QD.coords[d].values for d in sp_dims}
+                if ottimoi:
+                    sp_coords = _rajaa_koordinaatit(aika_tiedostot, sp_dims, sp_coords)
                 _kirjoita_kehykset(aika_tiedostot, output, sp_dims, sp_coords, varnimi='pyörre', attrs={'Qa': Qa, 'Qk': Qk})
 
                 if ominaisuudet and ominaisuus_lista:
