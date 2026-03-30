@@ -190,9 +190,9 @@ def lad3d_komento(pids_tiedosto, data_tiedosto, nest, ladnimi):
               help='Tulostiedoston nimi')
 @click.option('-m', '--ominaisuudet', is_flag=True,
               help='Laske ja piirrä pyörteen geometriset ominaisuudet ajassa (vain -p-tilassa).')
-@click.option('-O', '--ottimoi', is_flag=True,
+@click.option('-O', '--optimoi', is_flag=True,
               help='Tuota pienempi tulostiedosto rajaamalla netCDF pyörteiden ratojen pienimpään rajaavaan alueeseen.')
-def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output, ominaisuudet, ottimoi):
+def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output, ominaisuudet, optimoi):
     """Tunnistaa pyörteet Q-kriteerin avulla ja seuraa niiden ratoja ajassa taaksepäin."""
     import os, sys, xarray as xr, numpy as np
     from scipy.ndimage import label
@@ -277,7 +277,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
 
                 sp_dims = list(QD.dims)
                 sp_coords = {d: QD.coords[d].values for d in sp_dims}
-                if ottimoi:
+                if optimoi:
                     sp_coords = _rajaa_koordinaatit(aika_ryhmät, sp_dims, sp_coords)
                 _kirjoita_kehykset(aika_ryhmät, output, sp_dims, sp_coords, varnimi='pyörre', attrs={'Qa': Qa, 'Qk': Qk})
             finally:
@@ -421,7 +421,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
 
                 sp_dims = list(QD.dims)
                 sp_coords = {d: QD.coords[d].values for d in sp_dims}
-                if ottimoi:
+                if optimoi:
                     sp_coords = _rajaa_koordinaatit(aika_tiedostot, sp_dims, sp_coords)
                 _kirjoita_kehykset(aika_tiedostot, output, sp_dims, sp_coords, varnimi='pyörre', attrs={'Qa': Qa, 'Qk': Qk})
 
