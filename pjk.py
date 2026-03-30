@@ -318,6 +318,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
 
             if ominaisuudet:
                 ominaisuus_lista = []
+                kandidaatit_lista = [] if debug else None
                 omn_dx = float(QD.coords['x'].values[1] - QD.coords['x'].values[0])
                 omn_dy = float(QD.coords['y'].values[1] - QD.coords['y'].values[0])
 
@@ -361,7 +362,8 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                 stop_syy = 'täysi rata'
                 while j < ds.time.size and jatkuu:
                     tulos = pr.etsi_edellinen(
-                        ds, Pxr_uusi, pi, -j, Q_koko=int(Qk / 5), Qa=Qa, debug=debug)
+                        ds, Pxr_uusi, pi, -j, Q_koko=int(Qk / 5), Qa=Qa, debug=debug,
+                        kandidaatit_out=kandidaatit_lista if ominaisuudet else None)
                     if tulos is None:
                         stop_syy = 'kadonnut'
                         jatkuu = False
@@ -422,7 +424,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                     ominaisuus_lista.sort(key=lambda d: d['aika'])
                     pr.laske_johdetut_ominaisuudet(ominaisuus_lista)
                     omn_pohja = output.replace('.nc', '') + '_ominaisuudet'
-                    pr.piirra_ominaisuudet(ominaisuus_lista, omn_pohja)
+                    pr.piirra_ominaisuudet(ominaisuus_lista, omn_pohja, kandidaatit_lista)
             finally:
                 for f in frame_files:
                     if os.path.exists(f):
