@@ -207,7 +207,7 @@ def _reuna_suunta(ds_palm, failed_dims, pos):
     return ''.join(kirjaimet)
 
 
-def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_koko=100, N_kandidaatit=10, kandidaatit_out=None):
+def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_koko=100, N_kandidaatit=10, kandidaatit_out=None, painot=(1.0, 1.0, 1.0, 1.0)):
     '''Etsii edeltävästä aika-askeleesta vastaavaan pyörteen.
 
     Algoritmi (kaksiaskelinen ennuste ja sovitus):
@@ -347,13 +347,14 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
             return float('nan')
 
         # Pisteytys: normaalistettu etäisyys + suhteelliset poikkeamat ominaisuuksissa
+        w_et, w_vol, w_ke, w_vort = painot
         pisteet = []
         for (et, ik), omn_k in zip(lahimmat, kand_omn):
             s_et   = _suhde(et, pituus_ref)
             s_vol  = _suhde(omn_k.get('tilavuus',            float('nan')), tilavuus_ref)
             s_ke   = _suhde(omn_k.get('kineettinen_energia', float('nan')), ke_ref)
             s_vort = _suhde(omn_k.get('pyörteysmagnituudi',  float('nan')), vort_ref)
-            osat   = [t for t in (s_et, s_vol, s_ke, s_vort) if np.isfinite(t)]
+            osat   = [w * t for w, t in zip((w_et, w_vol, w_ke, w_vort), (s_et, s_vol, s_ke, s_vort)) if np.isfinite(t)]
             pisteet.append(sum(osat))
             if debug:
                 print(

@@ -192,7 +192,10 @@ def lad3d_komento(pids_tiedosto, data_tiedosto, nest, ladnimi):
               help='Laske ja piirrä pyörteen geometriset ominaisuudet ajassa (vain -p-tilassa).')
 @click.option('-O', '--optimoi', is_flag=True,
               help='Tuota pienempi tulostiedosto rajaamalla netCDF pyörteiden ratojen pienimpään rajaavaan alueeseen.')
-def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output, ominaisuudet, optimoi):
+@click.option('-w', '--painot', nargs=4, type=float, default=(1.0, 1.0, 1.0, 1.0), show_default=True,
+              metavar='W_ET W_VOL W_KE W_VORT',
+              help='Painokertoimet kandidaattien pisteytyksessä: etäisyys, tilavuus, kineettinen energia, pyörteysmagnituudi.')
+def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output, ominaisuudet, optimoi, painot):
     """Tunnistaa pyörteet Q-kriteerin avulla ja seuraa niiden ratoja ajassa taaksepäin."""
     import os, sys, xarray as xr, numpy as np
     from scipy.ndimage import label
@@ -255,7 +258,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                     stop_syy = 'täysi rata'
                     while j < ds.time.size and jatkuu:
                         tulos = pr.etsi_edellinen(ds, Pxr_uusi, rank_idx, -j,
-                                                  Q_koko=int(Qk / 5), Qa=Qa, debug=debug)
+                                                  Q_koko=int(Qk / 5), Qa=Qa, debug=debug, painot=painot)
                         if tulos is None:
                             stop_syy = 'kadonnut'
                             jatkuu = False
@@ -363,7 +366,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                 while j < ds.time.size and jatkuu:
                     tulos = pr.etsi_edellinen(
                         ds, Pxr_uusi, pi, -j, Q_koko=int(Qk / 5), Qa=Qa, debug=debug,
-                        kandidaatit_out=kandidaatit_lista if ominaisuudet else None)
+                        kandidaatit_out=kandidaatit_lista if ominaisuudet else None, painot=painot)
                     if tulos is None:
                         stop_syy = 'kadonnut'
                         jatkuu = False
