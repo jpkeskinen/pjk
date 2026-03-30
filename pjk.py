@@ -168,7 +168,8 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
         tila = f'yksittäinen pyörre – globaali kokosija {sija}'
     print(f'Tunnistetaan pyörteet ja seurataan ratoja ajassa taaksepäin.')
     print(f'  Tiedosto: {tiedosto}  |  Tulostiedosto: {output}')
-    print(f'  Q-kynnys: {Qa}  |  Min.koko: {Qk}  |  Tila: {tila}')
+    print(f'  Q-kynnys: {Qa}  |  Min.koko: {Qk}')
+    print(f'  Tila: {tila}')
 
     with xr.open_dataset(tiedosto, decode_timedelta=False, chunks={'time': 1}) as dss:
         pr.tarkista_syötetiedosto(dss)
@@ -323,8 +324,8 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                     if tulos is None:
                         stop_syy = 'kadonnut'
                         jatkuu = False
-                    elif tulos is False:
-                        stop_syy = 'reuna kohdattu'
+                    elif isinstance(tulos, str):
+                        stop_syy = f'reuna {tulos}'
                         jatkuu = False
                     else:
                         Pxr_uusi = tulos
