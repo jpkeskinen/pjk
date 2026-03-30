@@ -274,6 +274,7 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
     }
     _omn_ref     = laske_pyörteen_ominaisuudet(_konteksti_ref)
     tilavuus_ref = _omn_ref.get('tilavuus',            float('nan'))
+    pituus_ref   = _omn_ref.get('pituus',              float('nan'))
     ke_ref       = _omn_ref.get('kineettinen_energia',  float('nan'))
     vort_ref     = _omn_ref.get('pyörteysmagnituudi',   float('nan'))
     del _x_ref, _y_ref, _zu_ref, _konteksti_ref, _omn_ref
@@ -327,11 +328,6 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
     lahimmat = kandidaatit[:N_kandidaatit]
 
     if lahimmat:
-        # Lasketaan ruudukon etäisyysnormaali
-        dz_vals = np.diff(zu_vals)
-        dz_k    = float(np.mean(dz_vals)) if len(dz_vals) > 0 else 1.0
-        dg      = (dx_k * dy_k * dz_k) ** (1/3)
-
         # Lasketaan kandidaattien ominaisuudet
         kand_omn = []
         for _, ik in lahimmat:
@@ -353,7 +349,7 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
         # Pisteytys: normaalistettu etäisyys + suhteelliset poikkeamat ominaisuuksissa
         pisteet = []
         for (et, ik), omn_k in zip(lahimmat, kand_omn):
-            s_et   = et / dg
+            s_et   = _suhde(et, pituus_ref)
             s_vol  = _suhde(omn_k.get('tilavuus',            float('nan')), tilavuus_ref)
             s_ke   = _suhde(omn_k.get('kineettinen_energia', float('nan')), ke_ref)
             s_vort = _suhde(omn_k.get('pyörteysmagnituudi',  float('nan')), vort_ref)
