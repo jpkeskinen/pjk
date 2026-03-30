@@ -294,9 +294,10 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                     _pxr_x  = Pxr.coords['x'].values
                     _pxr_y  = Pxr.coords['y'].values
                     _pxr_zu = Pxr.coords['zu_3d'].values
-                    _ds_vel = xr.Dataset(
+                    _ds_stagn_init = xr.Dataset(
                         {v: ds_init[v].reset_coords(drop=True) for v in ['u', 'v', 'w']}
-                    ).interp(
+                    )
+                    _ds_vel = _ds_stagn_init.interp(
                         xu=xr.DataArray(ds_init.x.values, dims='x'),
                         yv=xr.DataArray(ds_init.y.values, dims='y'),
                         zw_3d=xr.DataArray(ds_init.zu_3d.values, dims='zu_3d'),
@@ -308,6 +309,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                         'u_cc': _ds_vel['u'].values,
                         'v_cc': _ds_vel['v'].values,
                         'w_cc': _ds_vel['w'].values,
+                        'ds_stagn': _ds_stagn_init,
                     }
                     omn = pr.laske_pyörteen_ominaisuudet(konteksti)
                     omn['aika'] = float(Pxr.time.values[0])
@@ -348,9 +350,10 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                                 zu_3d=slice(_pxr_zu[0], _pxr_zu[-1]),
                                 zw_3d=slice(_pxr_zu[0], _pxr_zu[-1]),
                             ).compute()
-                            _ds_vel = xr.Dataset(
+                            _ds_stagn = xr.Dataset(
                                 {v: _ds_sub[v].reset_coords(drop=True) for v in ['u', 'v', 'w']}
-                            ).interp(
+                            )
+                            _ds_vel = _ds_stagn.interp(
                                 xu=xr.DataArray(_ds_sub.x.values, dims='x'),
                                 yv=xr.DataArray(_ds_sub.y.values, dims='y'),
                                 zw_3d=xr.DataArray(_ds_sub.zu_3d.values, dims='zu_3d'),
@@ -362,6 +365,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                                 'u_cc': _ds_vel['u'].values,
                                 'v_cc': _ds_vel['v'].values,
                                 'w_cc': _ds_vel['w'].values,
+                                'ds_stagn': _ds_stagn,
                             }
                             omn = pr.laske_pyörteen_ominaisuudet(konteksti)
                             omn['aika'] = float(Pxr_uusi.time.values[0])

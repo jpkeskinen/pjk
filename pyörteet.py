@@ -9,7 +9,7 @@ import sys
 import xarray as xr
 import numpy as np
 from scipy.ndimage import label
-from kentta import Q
+from kentta import Q, vorticity
 from typing import NamedTuple, Callable
 
 # Pakolliset muuttujat ja koordinaatit Q-kriteerin laskentaan
@@ -342,9 +342,10 @@ class Ominaisuus(NamedTuple):
 #   'x'      – 1-D numpy array, x cell-centre coordinates (m)
 #   'y'      – 1-D numpy array, y cell-centre coordinates (m)
 #   'zu'     – 1-D numpy array, z-coordinates (m, may be non-uniform)
-#   'u_cc'   – numpy array (nz, ny, nx), u interpolated to cell centres (m/s)
-#   'v_cc'   – numpy array (nz, ny, nx), v interpolated to cell centres (m/s)
-#   'w_cc'   – numpy array (nz, ny, nx), w interpolated to cell centres (m/s)
+#   'u_cc'     – numpy array (nz, ny, nx), u interpolated to cell centres (m/s)
+#   'v_cc'     – numpy array (nz, ny, nx), v interpolated to cell centres (m/s)
+#   'w_cc'     – numpy array (nz, ny, nx), w interpolated to cell centres (m/s)
+#   'ds_stagn' – xr.Dataset with u, v, w on their native staggered grids
 # ---------------------------------------------------------------------------
 
 def laske_tilavuus(konteksti: dict) -> float:
@@ -592,6 +593,23 @@ def laske_nopeus_enn_w(konteksti: dict) -> float:
     return float(np.nanmean(w_cc[maski]))
 
 
+def laske_pyörteysmagnituudi(konteksti: dict) -> float:
+    '''Pyörteisyysmagnituudin summa pyörresolujen yli.
+
+    |ω| = √(ω₁² + ω₂² + ω₃²), missä ω = ∇×u lasketaan hilaavaisilla kentillä.
+
+    Käyttää: 'maski', 'ds_stagn'
+    '''
+    maski = konteksti['maski']
+    if not maski.any():
+        return float('nan')
+    omega = vorticity(konteksti['ds_stagn'])
+    mag = np.sqrt(omega['omega_1'].values**2
+                  + omega['omega_2'].values**2
+                  + omega['omega_3'].values**2)
+    return float(np.nansum(mag[maski]))
+
+
 def laske_kineettinen_energia(konteksti: dict) -> float:
     '''Pyörteen kineettinen energia: summa 0.5*(u²+v²+w²) pyörresolujen yli.
 
@@ -624,8 +642,9 @@ OMINAISUUDET: list = [
     Ominaisuus('nopeus_tot_u', None,               'dynamiikka', 'Nopeus', 'm s⁻¹', 'dynamiikka', 'u (tot.)', '-',  'C0'),
     Ominaisuus('nopeus_tot_v', None,               'dynamiikka', 'Nopeus', 'm s⁻¹', 'dynamiikka', 'v (tot.)', '-',  'C1'),
     Ominaisuus('nopeus_tot_w', None,               'dynamiikka', 'Nopeus', 'm s⁻¹', 'dynamiikka', 'w (tot.)', '-',  'C2'),
-    # Kinetic energy
-    Ominaisuus('kineettinen_energia', laske_kineettinen_energia, 'dynamiikka', 'Kineettinen energia', 'm² s⁻²'),
+    # Kinetic energy and vorticity
+    Ominaisuus('kineettinen_energia', laske_kineettinen_energia,  'dynamiikka', 'Kineettinen energia',     'm² s⁻²'),
+    Ominaisuus('pyörteysmagnituudi',  laske_pyörteysmagnituudi,   'dynamiikka', 'Pyörteisyysmagnituudi',   's⁻¹'),
 ]
 
 
