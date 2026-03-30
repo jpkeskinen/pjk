@@ -298,7 +298,7 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
 
     if lahimmat:
         etmin, i_pyörre2 = lahimmat[0]
-        if len(lahimmat) > 1:
+        if debug and len(lahimmat) > 1:
             etmin_ref = lahimmat[0][0]
             suhteelliset = [f'{et/etmin_ref:.2f}' for et, _ in lahimmat[1:]]
             print(f'Pyörre {i_pyörre}: {len(lahimmat)-1} muun lähimmän kandidaatin suhteelliset etäisyydet: {", ".join(suhteelliset)}')
