@@ -610,6 +610,24 @@ def laske_pyörteysmagnituudi(konteksti: dict) -> float:
     return float(np.nansum(mag[maski]))
 
 
+def laske_helisiteetti(konteksti: dict) -> float:
+    '''Helisiteetin summa pyörresolujen yli: H = u·ω = u·ω₁ + v·ω₂ + w·ω₃.
+
+    Nopeus käytetään interpoloituna solukeskipisteisiin; pyörteisyys lasketaan
+    hilaavaisilla kentillä.
+
+    Käyttää: 'maski', 'u_cc', 'v_cc', 'w_cc', 'ds_stagn'
+    '''
+    maski = konteksti['maski']
+    if not maski.any():
+        return float('nan')
+    omega = vorticity(konteksti['ds_stagn'])
+    hel = (konteksti['u_cc'] * omega['omega_1'].values
+           + konteksti['v_cc'] * omega['omega_2'].values
+           + konteksti['w_cc'] * omega['omega_3'].values)
+    return float(np.nansum(hel[maski]))
+
+
 def laske_kineettinen_energia(konteksti: dict) -> float:
     '''Pyörteen kineettinen energia: summa 0.5*(u²+v²+w²) pyörresolujen yli.
 
@@ -645,6 +663,7 @@ OMINAISUUDET: list = [
     # Kinetic energy and vorticity
     Ominaisuus('kineettinen_energia', laske_kineettinen_energia,  'dynamiikka', 'Kineettinen energia',     'm² s⁻²'),
     Ominaisuus('pyörteysmagnituudi',  laske_pyörteysmagnituudi,   'dynamiikka', 'Pyörteisyysmagnituudi',   's⁻¹'),
+    Ominaisuus('helisiteetti',        laske_helisiteetti,         'dynamiikka', 'Helisiteetti',            'm s⁻²'),
 ]
 
 
