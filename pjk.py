@@ -203,20 +203,25 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
     if ominaisuudet and alue is not None and pyörre_sija is None:
         raise click.UsageError('--ominaisuudet toimii vain yksittäisen pyörteen tilassa (ilman --alue tai --alue -p yhdistelmällä).')
 
-    if alue is not None and pyörre_sija is None:
-        xmin, xmax, ymin, ymax, zmin, zmax = alue
-        tila = f'aluetila – x=[{xmin}, {xmax}], y=[{ymin}, {ymax}], z=[{zmin}, {zmax}]'
-    elif alue is not None:
-        xmin, xmax, ymin, ymax, zmin, zmax = alue
-        sija = pyörre_sija if pyörre_sija is not None else 10
-        tila = f'yksittäinen pyörre, paikallinen kokosija {sija} – x=[{xmin}, {xmax}], y=[{ymin}, {ymax}], z=[{zmin}, {zmax}]'
-    else:
-        sija = pyörre_sija if pyörre_sija is not None else 10
-        tila = f'yksittäinen pyörre – globaali kokosija {sija}'
     print(f'Tunnistetaan pyörteet ja seurataan ratoja ajassa taaksepäin.')
     print(f'  Tiedosto: {tiedosto}  |  Tulostiedosto: {output}')
     print(f'  Q-kynnys: {Qa}  |  Min.koko: {Qk}')
-    print(f'  Tila: {tila}')
+    
+    # Improved multi-line status output
+    if alue is not None and pyörre_sija is None:
+        xmin, xmax, ymin, ymax, zmin, zmax = alue
+        print(f'  Tila: aluetila')
+        print(f'    - Hakualue: x=[{xmin}, {xmax}], y=[{ymin}, {ymax}], z=[{zmin}, {zmax}]')
+    elif alue is not None:
+        xmin, xmax, ymin, ymax, zmin, zmax = alue
+        sija = pyörre_sija if pyörre_sija is not None else 10
+        print(f'  Tila: yksittäinen pyörre')
+        print(f'    - Paikallinen kokosija: {sija}')
+        print(f'    - Hakualue: x=[{xmin}, {xmax}], y=[{ymin}, {ymax}], z=[{zmin}, {zmax}]')
+    else:
+        sija = pyörre_sija if pyörre_sija is not None else 10
+        print(f'  Tila: yksittäinen pyörre')
+        print(f'    - Globaali kokosija: {sija}')
 
     with xr.open_dataset(tiedosto, decode_timedelta=False, chunks={'time': 1}) as dss:
         pr.tarkista_syötetiedosto(dss)
@@ -305,7 +310,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                         f'--pyörre={pyörre_sija}, mutta hakualueelta löytyi vain {len(koot)} pyörrettä '
                         f'(Qa={Qa}, Qk={Qk}).')
                 pi, pikoko = koot[pyörre_sija - 1]
-                print(f'Valittu pyörre: hakualueen kokosija {pyörre_sija}/{len(koot)}, koko {pikoko} hilapistettä.')
+                print(f'Valittu pyörre: hakualueen kokosija {pyörre_sija}/{len(koot)}, koko {pikoko} hp')
             else:
                 if pyörre_sija > Pl:
                     raise click.ClickException(
@@ -315,7 +320,7 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
                 for i in range(1, Pl + 1):
                     pilkm[i - 1] = np.count_nonzero(Pn == i)
                 pi = np.argmax(pilkm == np.sort(pilkm)[-pyörre_sija]) + 1
-                print(f'Valittu pyörre: kokosija {pyörre_sija}/{Pl}, koko {int(pilkm[pi-1])} hilapistettä.')
+                print(f'Valittu pyörre: kokosija {pyörre_sija}/{Pl}, koko {int(pilkm[pi-1])} hp')
             Pn[Pn != pi] = 0
             Pxr = xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).rename('pyörre').expand_dims('time')
 
