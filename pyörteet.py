@@ -350,7 +350,7 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
         w_et, w_vol, w_ke, w_vort = painot
         pisteet = []
         for (et, ik), omn_k in zip(lahimmat, kand_omn):
-            s_et   = _suhde(et, pituus_ref)
+            s_et   = (et / pituus_ref) if (np.isfinite(pituus_ref) and pituus_ref != 0.0) else float('nan')
             s_vol  = _suhde(omn_k.get('tilavuus',            float('nan')), tilavuus_ref)
             s_ke   = _suhde(omn_k.get('kineettinen_energia', float('nan')), ke_ref)
             s_vort = _suhde(omn_k.get('pyörteysmagnituudi',  float('nan')), vort_ref)
