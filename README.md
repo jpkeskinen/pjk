@@ -1,19 +1,15 @@
-# PJK – PALM-tulosten jälkikäsittelykirjasto
+# PJK – PALM-jälkikäsittelijä
 
-Python-kirjasto [PALM-mallin](https://palm.muk.uni-hannover.de/) (Parallelised Large-eddy simulation Model) tulosten jälkikäsittelyyn. Kirjasto tarjoaa komentorivityökalun sekä Python-rajapinnan tuulikenttien analysointiin, pyörteiden tunnistukseen ja -seurantaan sekä rajakerrosparametrien laskentaan.
+Yksinkertainen python-kirjasto [PALM-mallin](https://palm.muk.uni-hannover.de/) tulosten jälkikäsittelyyn. Kirjasto tarjoaa komentorivityökalun sekä Python-rajapinnan tuulikenttien analysointiin, pyörteiden tunnistukseen ja -seurantaan sekä rajakerrosparametrien laskentaan.
 
 ## Ominaisuudet
 
-- **Staattinen geometria** – topografiamaskin ja LAD-maskin (lehtialaatiheys) luonti PIDS\_STATIC- ja 3D-DATA-tiedostoista
-- **Kenttäanalyysi** – Q-kriteerin ja Reynoldsin jännitystermien kuljetustermien laskenta
+- **Geometria** – topografiamaskin ja LAD-maskin (lehtialaatiheys) luonti PIDS\_STATIC- ja 3D-DATA-tiedostoista
+- **Kentät** – Q-kriteerin ja Reynoldsin jännitystermien kuljetustermien laskenta
 - **Rajakerroskaalat** – inversiokorkeuden (*zᵢ*), konvektiivisen nopeusskalan (*w\**) ja kitkanopeuden (*u\**) laskenta
 - **Pyörretunnistus ja -seuranta** – Q-kriteerin mukainen pyörretunnistus, koko suodatus, taaksepäin aikaan etenevä ratajäljitys sekä geometristen ominaisuuksien analyysi
 
 ## Asennus
-
-```bash
-pip install numpy xarray scipy matplotlib netCDF4 click
-```
 
 Kloonaa repositorio ja aja komennot suoraan `pjk.py`-skriptin kautta:
 
