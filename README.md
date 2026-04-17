@@ -38,13 +38,13 @@ python pjk.py [KOMENTO] [ASETUKSET]
 #### Esimerkkejä
 
 ```bash
-# Pyörteiden rata-analyysi: suurin pyörre, geometriset ominaisuudet mukaan
+# Pyörteiden rata-analyysi: suurin pyörre, pyörteen ominaisuuksien tulostaminen
 python pjk.py pyörteet-radat data.nc --ominaisuudet
 
 # Kaikki pyörteet tietyllä alueella
 python pjk.py pyörteet-radat data.nc --alue x0 x1 y0 y1
 
-# Pyörteiden lukumäärä Q-kynnyksen funktiona
+# Pyörteiden lukumäärä Q-arvon funktiona
 python pjk.py pyörteet-lkm data.nc
 ```
 
@@ -70,14 +70,6 @@ q = Q(ds)          # Q-kriteeri
 | `kentta.py` | `Q`, `vorticity`, `Retr` |
 | `skaalat.py` | `zi`, `wt`, `ut` |
 | `pyörteet.py` | Pyörretunnistus ja rata-analyysi |
-
-## Testitiedostot
-
-| Tiedosto | Kuvaus |
-|---|---|
-| `D_N02_pieni.nc` | Pelkät nopeudet (u, v, w), useita aika-askelia – pyörreseuranta |
-| `D_mini.nc` | Täysi PALM 3D-ulostulo, yksi aika-askel |
-| `P_mini.nc` | PIDS\_STATIC, vastaa `D_mini.nc`-tiedoston alue |
 
 ## Tekijä
 
