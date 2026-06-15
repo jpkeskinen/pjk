@@ -196,29 +196,77 @@ def lad3d_komento(pids_tiedosto, data_tiedosto, nest, ladnimi):
               metavar='W_ET W_VOL W_KE W_VORT',
               help='Painokertoimet kandidaattien pisteytyksessä: etäisyys, tilavuus, kineettinen energia, pyörteysmagnituudi.')
 def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output, ominaisuudet, optimoi, painot):
-    """Tunnistaa pyörteet Q-kriteerin avulla ja seuraa niiden ratoja ajassa taaksepäin."""
+    """Identifies vortices using Q-criterion and tracks their backward trajectories in time.
+    
+    OPERATION MODES:
+    
+    1. SINGLE VORTEX MODE (default):
+       - Tracks a single vortex by global size rank (use -p option)
+       - Without -p: defaults to rank 1 (largest vortex)
+       - With -p N: tracks the N-th largest vortex
+       - Workflow:
+         a) Identify all vortices at latest timestep
+         b) Select vortex by size rank
+         c) Back-track through all earlier timesteps
+         d) Output: 1 vortex trajectory in NetCDF file
+       - Optional: compute and plot geometric properties (-m flag)
+    
+    2. LOCAL AREA MODE (with --alue, no -p):
+       - Tracks all vortices within a 3D bounding box
+       - Workflow:
+         a) Identify vortices at latest timestep
+         b) Find all vortices intersecting --alue region
+         c) Back-track each vortex independently through time
+         d) Output: Multiple vortex trajectories in one NetCDF file
+       - Useful for analyzing vortices in specific region (e.g., near terrain)
+    
+    3. LOCAL VORTEX MODE (with --alue and -p):
+       - Combines modes 1 and 2: tracks single vortex from local area
+       - Useful when global ranking is not relevant
+       - Tracks by local size rank within the --alue region
+    
+    ALGORITHM:
+    1. Load input file and validate required variables
+    2. Identify vortices at final timestep using Q-criterion (Q > Qa)
+    3. Filter by minimum size (Qk grid points)
+    4. Select target vortex(es) based on mode
+    5. For each target vortex, back-track to earlier timesteps using two-step
+       prediction-and-matching algorithm (see pr.etsi_edellinen for details)
+    6. Write output file with vortex trajectories
+    7. (Optional) Compute and visualize geometric properties
+    
+    PARAMETERS:
+    - Qa: Q-criterion threshold; lower = more vortices
+    - Qk: Minimum vortex size; excludes noise/small structures
+    - -w: Weighting for candidate matching (distance, volume, energy, vorticity)
+    """
     import os, sys, xarray as xr, numpy as np
     from scipy.ndimage import label
 
+    # Validate option combinations
     if ominaisuudet and alue is not None and pyörre_sija is None:
         raise click.UsageError('--ominaisuudet toimii vain yksittäisen pyörteen tilassa (ilman --alue tai --alue -p yhdistelmällä).')
 
+    # Print operation mode summary
     print(f'Tunnistetaan pyörteet ja seurataan ratoja ajassa taaksepäin.')
     print(f'  Tiedosto: {tiedosto}  |  Tulostiedosto: {output}')
     print(f'  Q-kynnys: {Qa}  |  Min.koko: {Qk}')
     
-    # Improved multi-line status output
+    # Print mode-specific information
     if alue is not None and pyörre_sija is None:
+        # Local area mode: all vortices in region
         xmin, xmax, ymin, ymax, zmin, zmax = alue
         print(f'  Tila: aluetila')
         print(f'    - Hakualue: x=[{xmin}, {xmax}], y=[{ymin}, {ymax}], z=[{zmin}, {zmax}]')
     elif alue is not None:
+        # Local vortex mode: single vortex in region
         xmin, xmax, ymin, ymax, zmin, zmax = alue
         sija = pyörre_sija if pyörre_sija is not None else 10
         print(f'  Tila: yksittäinen pyörre')
         print(f'    - Paikallinen kokosija: {sija}')
         print(f'    - Hakualue: x=[{xmin}, {xmax}], y=[{ymin}, {ymax}], z=[{zmin}, {zmax}]')
     else:
+        # Single vortex mode: global rank
         sija = pyörre_sija if pyörre_sija is not None else 10
         print(f'  Tila: yksittäinen pyörre')
         print(f'    - Globaali kokosija: {sija}')
@@ -234,58 +282,78 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
         Pn, Pl = pr.harvennus(Pnk, Qk)
 
         if alue is not None and pyörre_sija is None:
-            # Aluetila: seurataan kaikkia hakualueen pyörteitä
+            # ================================================================
+            # LOCAL AREA MODE: Track all vortices in the search region
+            # ================================================================
             print('Etsitään pyörteitä hakualueelta.')
             alue_pyörteet = pr.etsi_alueen_pyörteet(Pn, QD, alue)
             print(f'Löydettiin {len(alue_pyörteet)} pyörrettä hakualueelta.')
             if not alue_pyörteet:
                 raise click.ClickException('Hakualueelta ei löytynyt pyörteitä.')
+            
             from collections import defaultdict
-            temp_tiedostot = []
-            aika_ryhmät = defaultdict(list)
+            temp_tiedostot = []  # Temporary frame files created during tracking
+            aika_ryhmät = defaultdict(list)  # Group frames by timestep for output
             try:
+                # Track each vortex found in the region
                 for rank_idx, pi in enumerate(alue_pyörteet, start=1):
+                    # Extract individual vortex and relabel to rank_idx
                     Pn_i = Pn.copy()
-                    Pn_i[Pn_i != pi] = 0
-                    Pn_i[Pn_i == pi] = rank_idx
+                    Pn_i[Pn_i != pi] = 0       # Clear all other vortices
+                    Pn_i[Pn_i == pi] = rank_idx  # Relabel to sequential rank
                     Pxr_init = xr.DataArray(Pn_i, coords=QD.coords, dims=QD.dims).expand_dims('time')
 
+                    # Save initial timestep
                     fn0 = f'_vortex_{rank_idx}_t0.nc'
                     Pxr_init.to_netcdf(fn0)
                     temp_tiedostot.append(fn0)
                     aika_ryhmät[float(Pxr_init.time.values[0])].append(fn0)
 
+                    # Start backward tracking
                     Pxr_uusi = Pxr_init.copy()
                     del Pxr_init
-                    j, jatkuu = 1, True
+                    j, jatkuu = 1, True  # j = time step counter, jatkuu = continue flag
                     etikeetti = f'  Seurataan pyörrettä {rank_idx}/{len(alue_pyörteet)}'
                     print(f'{etikeetti}: ', end='', flush=True)
-                    stop_syy = 'täysi rata'
+                    stop_syy = 'täysi rata'  # Reason for tracking termination
+                    
+                    # Backward tracking loop: continue until reaching first timestep or vortex is lost
                     while j < ds.time.size and jatkuu:
+                        # Call etsi_edellinen with smaller size threshold (Qk/5) for robustness
+                        # Negative j indicates backward time direction
                         tulos = pr.etsi_edellinen(ds, Pxr_uusi, rank_idx, -j,
                                                   Q_koko=int(Qk / 5), Qa=Qa, debug=debug, painot=painot)
                         if tulos is None:
+                            # Vortex could not be matched in previous timestep (lost)
                             stop_syy = 'kadonnut'
                             jatkuu = False
                         elif isinstance(tulos, str):
-                            stop_syy = f'reuna {tulos}'
+                            # Vortex has left the computational domain
+                            stop_syy = f'reuna {tulos}'  # tulos = edge direction code
                             jatkuu = False
                         else:
+                            # Match found: vortex continues backward in time
                             Pxr_uusi = tulos
                             print(f'\r{etikeetti}: aika-askel {j}/{ds.time.size - 1}', end='', flush=True)
+                            # Save this timestep
                             fn = f'_vortex_{rank_idx}_t{j}.nc'
                             Pxr_uusi.to_netcdf(fn)
                             temp_tiedostot.append(fn)
                             aika_ryhmät[float(Pxr_uusi.time.values[0])].append(fn)
                             j += 1
+                    
+                    # Print tracking summary
                     print(f'\r{etikeetti}: aika-askel {j - 1}/{ds.time.size - 1} ({stop_syy})')
 
+                # Combine all frame files into single output NetCDF
                 sp_dims = list(QD.dims)
                 sp_coords = {d: QD.coords[d].values for d in sp_dims}
                 if optimoi:
+                    # Optionally shrink output file by cropping unused regions
                     sp_coords = _rajaa_koordinaatit(aika_ryhmät, sp_dims, sp_coords)
                 _kirjoita_kehykset(aika_ryhmät, output, sp_dims, sp_coords, varnimi='pyörre', attrs={'Qa': Qa, 'Qk': Qk})
             finally:
+                # Clean up temporary frame files
                 for nimi in temp_tiedostot:
                     if os.path.exists(nimi):
                         os.remove(nimi)
