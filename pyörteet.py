@@ -207,7 +207,7 @@ def _reuna_suunta(ds_palm, failed_dims, pos):
     return ''.join(kirjaimet)
 
 
-def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_koko=100):
+def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_koko=100, N_kandidaatit=10, kandidaatit_out=None, painot=(1.0, 1.0, 1.0, 1.0)):
     '''Etsii edeltävästä aika-askeleesta vastaavaan pyörteen.
 
     Algoritmi (kaksiaskelinen ennuste ja sovitus):
@@ -258,6 +258,27 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
     xma1 = xma0 - 0.5*vk0*dt
     xmi1 = xmi0 - 0.5*vk0*dt
 
+    # Referenssipyörteen ominaisuudet pisteytykseen
+    _x_ref  = ds_sub_stag.coords['x'].values
+    _y_ref  = ds_sub_stag.coords['y'].values
+    _zu_ref = ds_sub_stag.coords['zu_3d'].values
+    _konteksti_ref = {
+        'maski':    (ds_pyörre_sub.values == i_pyörre).astype(bool),
+        'dx':       float(_x_ref[1] - _x_ref[0]) if len(_x_ref) > 1 else 1.0,
+        'dy':       float(_y_ref[1] - _y_ref[0]) if len(_y_ref) > 1 else 1.0,
+        'x': _x_ref, 'y': _y_ref, 'zu': _zu_ref,
+        'u_cc':     dsi_sub['u'].values,
+        'v_cc':     dsi_sub['v'].values,
+        'w_cc':     dsi_sub['w'].values,
+        'ds_stagn': xr.Dataset({v: ds_sub_stag[v].reset_coords(drop=True) for v in ['u', 'v', 'w']}),
+    }
+    _omn_ref     = laske_pyörteen_ominaisuudet(_konteksti_ref)
+    tilavuus_ref = _omn_ref.get('tilavuus',            float('nan'))
+    pituus_ref   = _omn_ref.get('pituus',              float('nan'))
+    ke_ref       = _omn_ref.get('kineettinen_energia',  float('nan'))
+    vort_ref     = _omn_ref.get('pyörteysmagnituudi',   float('nan'))
+    del _x_ref, _y_ref, _zu_ref, _konteksti_ref, _omn_ref
+
     xd = xma1 - xmi1
 
     del xk0
@@ -278,15 +299,22 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
     Pnk, _ = label(xr.where(QD>Qa,1,0))
     Pn, Pl = harvennus(Pnk, max(1,int(Q_koko)))
     ds_pyörre2 = xr.DataArray(Pn,coords=QD.coords,dims=QD.dims).rename('pyörre').expand_dims('time')
-    if debug:
-        ds_pyörre2.to_netcdf('P2.nc')
-    etmin = 10.0
-    i_pyörre2 = np.nan
     ds_interpoloitup = xr.Dataset({v: ds_alue[v].reset_coords(drop=True) for v in ['u', 'v', 'w']}).interp(
         xu=xr.DataArray(ds_alue.x.values, dims='x'),
         yv=xr.DataArray(ds_alue.y.values, dims='y'),
         zw_3d=xr.DataArray(ds_alue.zu_3d.values, dims='zu_3d')
     )
+    x_vals    = QD.coords['x'].values
+    y_vals    = QD.coords['y'].values
+    zu_vals   = QD.coords['zu_3d'].values
+    dx_k      = float(x_vals[1] - x_vals[0])  if len(x_vals)  > 1 else 1.0
+    dy_k      = float(y_vals[1] - y_vals[0])  if len(y_vals)  > 1 else 1.0
+    ds_stagn_k = xr.Dataset({v: ds_alue[v].reset_coords(drop=True) for v in ['u', 'v', 'w']})
+    u_cc      = ds_interpoloitup['u'].values
+    v_cc      = ds_interpoloitup['v'].values
+    w_cc      = ds_interpoloitup['w'].values
+    pn_sq     = ds_pyörre2.squeeze().values
+    kandidaatit = []
     for i in range(1, Pl + 1):
         xk0, xma0, xmi0, vk0 = sijainti_ja_nopeus(ds_interpoloitup, ds_pyörre2, i)
         # Puolivälisijainti eteen päin
@@ -294,16 +322,66 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
         et = np.linalg.norm(xk1-xk2)
         if debug:
             print(f'Pyörre {i}: sijainti {xk2}, etäisyys odotettuun {et}')
-        if et < etmin:
-            etmin = et
-            i_pyörre2 = i
+        kandidaatit.append((et, i))
 
-    if not np.isnan(i_pyörre2):
+    kandidaatit.sort(key=lambda x: x[0])
+    lahimmat = kandidaatit[:N_kandidaatit]
+
+    if lahimmat:
+        # Lasketaan kandidaattien ominaisuudet
+        kand_omn = []
+        for _, ik in lahimmat:
+            konteksti_k = {
+                'maski':    (pn_sq == ik).astype(bool),
+                'dx': dx_k, 'dy': dy_k,
+                'x': x_vals, 'y': y_vals, 'zu': zu_vals,
+                'u_cc': u_cc, 'v_cc': v_cc, 'w_cc': w_cc,
+                'ds_stagn': ds_stagn_k,
+            }
+            kand_omn.append(laske_pyörteen_ominaisuudet(konteksti_k))
+
+        def _suhde(val, ref):
+            '''Suhteellinen poikkeama |val - ref| / |ref|; NaN jos ref on 0 tai NaN.'''
+            if np.isfinite(ref) and ref != 0.0:
+                return abs(val - ref) / abs(ref)
+            return float('nan')
+
+        # Pisteytys: normaalistettu etäisyys + suhteelliset poikkeamat ominaisuuksissa
+        w_et, w_vol, w_ke, w_vort = painot
+        pisteet = []
+        for (et, ik), omn_k in zip(lahimmat, kand_omn):
+            s_et   = (et / pituus_ref) if (np.isfinite(pituus_ref) and pituus_ref != 0.0) else float('nan')
+            s_vol  = _suhde(omn_k.get('tilavuus',            float('nan')), tilavuus_ref)
+            s_ke   = _suhde(omn_k.get('kineettinen_energia', float('nan')), ke_ref)
+            s_vort = _suhde(omn_k.get('pyörteysmagnituudi',  float('nan')), vort_ref)
+            osat   = [w * t for w, t in zip((w_et, w_vol, w_ke, w_vort), (s_et, s_vol, s_ke, s_vort)) if np.isfinite(t)]
+            pisteet.append(sum(osat))
+            if debug:
+                print(
+                    f'Pyörre {ik}: pisteet {sum(osat):.3f} '
+                    f'(et={s_et:.3f}, vol={s_vol:.3f}, ke={s_ke:.3f}, vort={s_vort:.3f})'
+                )
+
+        paras_k  = int(np.argmin(pisteet))
+        _, i_pyörre2 = lahimmat[paras_k]
+
+        if debug and len(lahimmat) > 1:
+            paras_pisteet = pisteet[paras_k]
+            suhteelliset  = [f'{p/paras_pisteet:.2f}' for j, p in enumerate(pisteet) if j != paras_k]
+            print(f'Pyörre {i_pyörre}: {len(lahimmat)-1} muun lähimmän kandidaatin suhteelliset pisteet: {", ".join(suhteelliset)}')
+
+        if debug and kandidaatit_out is not None:
+            aika_arvo = float(ds_palm.time.isel(time=aika-1).data)
+            kand_step = []
+            for omn_k, (_, ik) in zip(kand_omn, lahimmat):
+                omn_k['aika'] = aika_arvo
+                kand_step.append(omn_k)
+            kandidaatit_out.append(kand_step)
+
         Pn[Pn!=i_pyörre2] = 0
         Pn[Pn==i_pyörre2] = i_pyörre
         ds_pyörre3 = xr.DataArray(Pn, coords=QD.coords, dims=QD.dims).rename('pyörre').expand_dims('time')
         if debug:
-            ds_pyörre3.to_netcdf('P3.nc')
             print(f'Valittu pyörre {i_pyörre2}')
 
         return ds_pyörre3
@@ -744,7 +822,8 @@ def laske_johdetut_ominaisuudet(ominaisuus_lista: list) -> None:
             d['nopeus_tot_w'] = (nxt['_kesk_z'] - prev['_kesk_z']) / dt
 
 
-def piirra_ominaisuudet(ominaisuus_lista: list, kuvatiedostopohja: str) -> None:
+def piirra_ominaisuudet(ominaisuus_lista: list, kuvatiedostopohja: str,
+                        kandidaatit_lista: list = None) -> None:
     '''Piirtää pyörteen ominaisuudet ajan funktiona, yksi PNG-tiedosto per teema.
 
     Useampi rekisterimerkintä voi jakaa saman kuvaajan asettamalla saman
@@ -757,6 +836,9 @@ def piirra_ominaisuudet(ominaisuus_lista: list, kuvatiedostopohja: str) -> None:
         kuvatiedostopohja: str, tiedostopohja ilman päätettä,
                            esim. 'tulokset/pyörre_ominaisuudet'
                            → 'tulokset/pyörre_ominaisuudet_geometria.png'
+        kandidaatit_lista: optional list of lists of dicts (one inner list per
+                           timestep, each dict a candidate vortex's properties);
+                           plotted as 'x' markers without connecting lines.
     '''
     import matplotlib.pyplot as plt
 
@@ -778,11 +860,16 @@ def piirra_ominaisuudet(ominaisuus_lista: list, kuvatiedostopohja: str) -> None:
         fig, axes = plt.subplots(nrows, ncols, figsize=(5 * ncols, 4 * nrows))
         axes_flat = np.array(axes).flatten()
 
+        kand_flat = [d for step in kandidaatit_lista for d in step] if kandidaatit_lista else []
         for ax, (_, grp) in zip(axes_flat, subplot_grupit.items()):
             for omn in grp:
                 arvot = [d.get(omn.avain, float('nan')) for d in ominaisuus_lista]
                 ax.plot(ajat, arvot, label=omn.label, linestyle=omn.linestyle,
                         color=omn.vari)
+                if kand_flat and omn.funktio is not None:
+                    kand_ajat  = [d['aika'] for d in kand_flat]
+                    kand_arvot = [d.get(omn.avain, float('nan')) for d in kand_flat]
+                    ax.plot(kand_ajat, kand_arvot, 'x', color=omn.vari, zorder=3)
             ax.set_xlabel('Aika (s)')
             ax.set_ylabel(f'{grp[0].otsikko} ({grp[0].yksikkö})')
             ax.set_title(grp[0].otsikko)
