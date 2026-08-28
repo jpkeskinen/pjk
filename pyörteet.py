@@ -9,10 +9,10 @@
 # Vuosi: 2026
 #
 # KUVAUS:
-#   Tämä moduuli tarjoaa vortex identification ja backward time-tracking 
-#   funktiot PALM CFD-simulaatioiden jälkikäsittelyyn. Moduuli käyttää 
-#   Q-kriteeriä vortexien havaitsemiseen ja tarkistaa niiden identiteetin 
-#   seuraavissa aika-askelissa kaksivaiheisen ennuste-sovitus-algoritmin 
+#   Tämä moduuli tarjoaa vortex identification ja backward time-tracking
+#   funktiot PALM CFD-simulaatioiden jälkikäsittelyyn. Moduuli käyttää
+#   Q-kriteeriä vortexien havaitsemiseen ja tarkistaa niiden identiteetin
+#   seuraavissa aika-askelissa kaksivaiheisen ennuste-sovitus-algoritmin
 #   avulla.
 #
 # PÄÄALGORITMIT:
@@ -27,7 +27,7 @@
 #      Kahden vaiheen algoritmi vortexin seuraamiseksi ajassa taaksepäin:
 #
 #      VAIHE 1 - Ennuste (prediction):
-#        - Nykyisen vortexin keskipiste interpoloidaan taaksepäin 
+#        - Nykyisen vortexin keskipiste interpoloidaan taaksepäin
 #          puolella aikavaiheella (dt/2) nopeuskentän avulla
 #        - Tämä antaa odotetun sijainnin edellisessä aika-askeleessa (xk1)
 #
@@ -35,7 +35,7 @@
 #        - Edellisen aika-askeleen kaikista vortexeista lasketaan ennustetut
 #          sijainnit eteenpäin puolella aikavaiheella (dt/2)
 #        - Valitaan vortex, jonka ennustettu sijainti on lähinnä xk1:tä
-#        - Pisteytys perustuu: etäisyyteen, tilavuuteen, kineettiseen 
+#        - Pisteytys perustuu: etäisyyteen, tilavuuteen, kineettiseen
 #          energiaan ja pyörteysmagnituudiin
 #
 #   3. GEOMETRIC PROPERTIES:
@@ -45,12 +45,15 @@
 #
 # ============================================================================
 
+"""Identify, track, and analyze vortices in PALM simulation data."""
+
 import sys
+from typing import Callable, NamedTuple
+
 import xarray as xr
 import numpy as np
 from scipy.ndimage import label
 from kentta import Q, vorticity
-from typing import NamedTuple, Callable
 
 # Required variables and coordinates for Q-criterion calculation
 # These must be present in all input files for proper vortex identification
@@ -59,15 +62,15 @@ PAKOLLISET_KOORDINAATIT = ['x', 'y', 'zu_3d', 'xu', 'yv', 'zw_3d', 'time']  # Gr
 
 def tarkista_syötetiedosto(ds):
     '''Validates that input file contains all required variables and coordinates.
-    
+
     This function checks that the NetCDF dataset contains:
     - All necessary velocity components (u, v, w)
     - All coordinate arrays required for Q-criterion calculation
     - At least two timesteps (required for backward tracking)
-    
+
     Args:
         ds: xarray Dataset containing the data to be checked.
-    
+
     Raises:
         SystemExit: If required variables, coordinates, or timesteps are missing.
     '''
@@ -99,23 +102,23 @@ def tarkista_syötetiedosto(ds):
 
 def harvennus(la, harvennus_koko):
     '''Filters out small vortices by removing regions smaller than minimum size.
-    
+
     This function removes connected components (vortices) that contain fewer
     than harvennus_koko grid points. This is commonly used to eliminate noise
     and very small vortices from the identified vortex field.
-    
+
     Algorithm:
       1. Use np.bincount to count occurrences of each label in one pass
       2. Create boolean mask for regions with size >= harvennus_koko
       3. Apply mask and re-label to get final filtered vortex field
-    
+
     This efficient implementation avoids explicit loops and is much faster
     than iterating through individual labels.
-    
+
     Args:
         la: numpy array (label field), where each unique value > 0 represents a vortex
         harvennus_koko: int, minimum number of grid points required to keep a vortex
-    
+
     Returns:
         la1: numpy array (filtered label field), same shape as input
         nf1: int, number of vortices remaining after filtering
@@ -124,7 +127,7 @@ def harvennus(la, harvennus_koko):
     # kk is a boolean array where kk[i] = True if label i has >= harvennus_koko points
     kk = np.bincount(la.ravel()) > harvennus_koko
     kk[0] = False  # Background (label 0) should not be counted as a vortex
-    
+
     # Apply the size filter and re-label the remaining vortices
     # This creates a new label field with only the accepted vortices
     la1, nf1 = label(kk[la])
@@ -133,22 +136,22 @@ def harvennus(la, harvennus_koko):
 
 def sijainti_ja_nopeus(xrds, xrpi, pin):
     '''Computes vortex center position and average velocity from labeled field.
-    
+
     For a given vortex label (pin), this function:
     1. Extracts all grid points belonging to that vortex using the label mask
     2. Computes the center-of-mass position (uxk) by averaging spatial coordinates
     3. Computes the bounding box (max/min positions)
     4. Computes the mean velocity (uvk) over all vortex grid points
-    
+
     The function handles non-uniform grids by broadcasting 1D coordinate arrays
     to the full 3D grid using the _bc helper function.
-    
+
     Args:
-        xrds: xarray Dataset containing velocity fields (u, v, w) interpolated to 
+        xrds: xarray Dataset containing velocity fields (u, v, w) interpolated to
               cell centers. Must have standard PALM dimensions: (zu_3d, y, x)
         xrpi: xarray DataArray with labeled vortex field (label value indicates vortex ID)
         pin: int, label value identifying the vortex to analyze
-    
+
     Returns:
         uxk: numpy array [x_mean, y_mean, z_mean], center-of-mass position (m)
         uxma: numpy array [x_max, y_max, z_max], maximum position (m)
@@ -165,7 +168,7 @@ def sijainti_ja_nopeus(xrds, xrpi, pin):
 
     def _bc(arr, dim_name):
         '''Broadcast a 1D array to match the full 3D grid shape.
-        
+
         This helper function takes a 1D coordinate array and broadcasts it
         to the full 3D shape by reshaping to (1,1,n) or similar and using
         numpy's broadcasting rules. The dimension to broadcast is specified
@@ -181,7 +184,7 @@ def sijainti_ja_nopeus(xrds, xrpi, pin):
     x_sel  = _bc(xrds['x'].values,      'x')[mask]      # x-coordinates in vortex
     y_sel  = _bc(xrds['y'].values,      'y')[mask]      # y-coordinates in vortex
     zu_sel = _bc(xrds['zu_3d'].values, 'zu_3d')[mask]   # z-coordinates in vortex
-    
+
     # Extract velocity components for all vortex grid points
     u_sel  = u_da.values[mask]
     v_sel  = xrds['v'].values[mask]
@@ -200,17 +203,17 @@ def sijainti_ja_nopeus(xrds, xrpi, pin):
 
 def laske_pyörremäärät(QQ, askel=0.1, kynnykset=None):
     '''Computes vortex count as a function of Q-criterion threshold.
-    
+
     This function is commonly used to analyze how vortex count varies with
     the Q-threshold, helping to select an appropriate threshold value for
     vortex identification. It can use either automatic thresholds (from 0
     to max Q with given step size) or provided custom thresholds.
-    
+
     Args:
         QQ: xarray DataArray, Q-criterion field (3D or higher dimensional)
         askel: float, threshold step size when generating automatic thresholds (default: 0.1)
         kynnykset: numpy array, optional pre-computed thresholds (if None, use automatic)
-    
+
     Returns:
         kynnykset: numpy array, Q-threshold values used
         lkm: numpy array, number of vortices detected at each threshold
@@ -219,34 +222,34 @@ def laske_pyörremäärät(QQ, askel=0.1, kynnykset=None):
     if kynnykset is None:
         q_max = float(QQ.max())
         kynnykset = np.arange(0, q_max, askel)
-    
+
     # Initialize count array for each threshold
     lkm = np.zeros(len(kynnykset), dtype=int)
     QQ_np = QQ.values
-    
+
     # For each threshold, count the number of connected components
     for i, qa in enumerate(kynnykset):
         _, n = label(QQ_np > qa)  # n = number of connected regions
         lkm[i] = n
-    
+
     return kynnykset, lkm
 
 
 def laske_pyörrenopeudet(ds, QD, Qa=0.5, Qk=1):
     """Computes horizontal and vertical velocity statistics for identified vortices.
-    
+
     For each identified vortex, this function calculates:
     - Horizontal velocity magnitude: sqrt(u^2 + v^2)
     - Vertical (axial) velocity: w
-    
+
     Uses efficient vectorized operations with np.bincount to avoid explicit loops.
-    
+
     Args:
         ds: xarray Dataset, velocity field data
         QD: xarray DataArray, Q-criterion field (defines vortex locations)
         Qa: float, Q-threshold value (default: 0.5)
         Qk: int, minimum vortex size in grid points (default: 1)
-    
+
     Returns:
         uh: numpy array, horizontal velocity magnitudes (m/s) for each vortex
         uv: numpy array, vertical velocity magnitudes (m/s) for each vortex
@@ -295,16 +298,16 @@ def laske_pyörrenopeudet(ds, QD, Qa=0.5, Qk=1):
 
 def etsi_alueen_pyörteet(Pn, QD, alue):
     '''Finds all vortices within a specified bounding box.
-    
+
     This function extracts vortex labels that have at least one grid point
     within the specified 3D rectangular region. Useful for analyzing vortices
     in a particular region of interest (e.g., near a building or terrain feature).
-    
+
     Args:
         Pn: numpy array, labeled vortex field (output from harvennus)
         QD: xarray DataArray, Q-criterion field (provides coordinate information)
         alue: tuple (xmin, xmax, ymin, ymax, zmin, zmax), bounding box coordinates
-    
+
     Returns:
         list: Sorted list of vortex labels (integers > 0) found in the region
     '''
@@ -326,22 +329,22 @@ def etsi_alueen_pyörteet(Pn, QD, alue):
 
 def _reuna_suunta(ds_palm, failed_dims, pos):
     '''Generates edge direction code when vortex moves outside domain boundaries.
-    
+
     When backward tracking reaches the domain boundary (cannot find sufficient
     grid points in search region), this function generates a descriptive code
     indicating which edge(s) the vortex crossed. This helps diagnose when and
     where vortices leave the computational domain.
-    
+
     Direction codes:
         L = Left (x < x_mid)     I = Right (x >= x_mid)
-        E = East (y < y_mid)     P = West (y >= y_mid)  
+        E = East (y < y_mid)     P = West (y >= y_mid)
         A = Below (z < z_mid)    Y = Above (z >= z_mid)
-    
+
     Args:
         ds_palm: xarray Dataset, original PALM data (provides domain bounds)
         failed_dims: list of dimension names that failed (e.g., ['x', 'zu_3d'])
         pos: numpy array [x_pos, y_pos, z_pos], vortex position at failure point
-    
+
     Returns:
         str: Edge code combining directional letters (e.g., 'LY' = left-upper)
     '''
@@ -349,7 +352,7 @@ def _reuna_suunta(ds_palm, failed_dims, pos):
     x_mid = (float(ds_palm.x.values[0]) + float(ds_palm.x.values[-1])) / 2
     y_mid = (float(ds_palm.y.values[0]) + float(ds_palm.y.values[-1])) / 2
     z_mid = (float(ds_palm.zu_3d.values[0]) + float(ds_palm.zu_3d.values[-1])) / 2
-    
+
     kirjaimet = []
     # Map each failed dimension to its direction code
     for dim in failed_dims:
@@ -364,34 +367,34 @@ def _reuna_suunta(ds_palm, failed_dims, pos):
         # Avoid duplicate letters
         if k not in kirjaimet:
             kirjaimet.append(k)
-    
+
     return ''.join(kirjaimet)
 
 
 def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_koko=100, N_kandidaatit=10, kandidaatit_out=None, painot=(1.0, 1.0, 1.0, 1.0)):
     '''Tracks a vortex backward in time to find its identity in the previous timestep.
-    
+
     This function implements a two-step prediction-and-matching algorithm to solve
     the vortex correspondence problem (finding which vortex in the previous timestep
     corresponds to a given vortex in the current timestep):
-    
+
     STEP 1 - PREDICTION (backward advection):
       - Current vortex position is back-advected by half timestep (dt/2) using
         the current velocity field
       - This gives the predicted position (xk1) where we expect to find the vortex
         in the previous timestep
       - The search region is expanded by the vortex size (xd) to account for growth/shrinkage
-    
+
     STEP 2 - CANDIDATE GENERATION & MATCHING (forward advection):
       - All vortices in the previous timestep are identified using Q-criterion
       - Each candidate vortex is forward-advected by half timestep (dt/2)
       - Candidates are scored based on:
         a) Distance between predicted and advected positions (etäisyys)
-        b) Volume similarity (tilavuus) 
+        b) Volume similarity (tilavuus)
         c) Kinetic energy similarity (kineettinen energia)
         d) Vorticity magnitude similarity (pyörteysmagnituudi)
       - The candidate with the lowest score is selected as the match
-    
+
     Args:
         ds_palm: xarray Dataset, original PALM velocity data (staggered grid)
         ds_pyörre: xarray DataArray, labeled vortex field at current timestep
@@ -403,19 +406,19 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
         N_kandidaatit: int, number of top candidates to evaluate
         kandidaatit_out: list, optional output list to collect candidate details
         painot: tuple, weights for (distance, volume, energy, vorticity) scoring
-    
+
     Returns:
         xarray DataArray: Labeled vortex field at previous timestep (with current vortex label)
         string: If vortex left domain, returns edge direction code (e.g., 'LY')
         None: If no suitable candidate found
     '''
-    
+
     # ========================================================================
     # STEP 1: PREDICTION - Back-advect current vortex to previous timestep
     # ========================================================================
-    
+
     # Calculate time step duration
-    dt = ds_palm.time.isel(time=aika).data - ds_palm.time.isel(time=(aika-1)).data
+    dt = ds_palm.time.isel(time=aika).data - ds_palm.time.isel(time=aika-1).data
 
     # Find bounding box of current vortex
     mask  = ds_pyörre.squeeze() == i_pyörre
@@ -425,36 +428,36 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
     y_max = float(ds_pyörre.y.where(mask.any(('x', 'zu_3d'))).max(skipna=True))
     z_min = float(ds_pyörre.zu_3d.where(mask.any(('x', 'y'))).min(skipna=True))
     z_max = float(ds_pyörre.zu_3d.where(mask.any(('x', 'y'))).max(skipna=True))
-    
+
     # Extract current timestep data in region around vortex
     ds_sub_stag = ds_palm.isel(time=aika).sel(
         x=slice(x_min, x_max), xu=slice(x_min, x_max),
         y=slice(y_min, y_max), yv=slice(y_min, y_max),
         zu_3d=slice(z_min, z_max), zw_3d=slice(z_min, z_max)
     ).compute()
-    
+
     # Check if bounding box has enough points in each dimension
     failed = [d for d in ('x', 'xu', 'y', 'yv', 'zu_3d', 'zw_3d') if ds_sub_stag.sizes.get(d, 0) < 2]
     if failed:
         # Vortex is at domain boundary
         pos = np.array([(x_min + x_max) / 2, (y_min + y_max) / 2, (z_min + z_max) / 2])
         return _reuna_suunta(ds_palm, failed, pos)
-    
+
     # Interpolate staggered velocity components to cell centers
     dsi_sub = xr.Dataset({v: ds_sub_stag[v].reset_coords(drop=True) for v in ['u', 'v', 'w']}).interp(
         xu=xr.DataArray(ds_sub_stag.x.values, dims='x'),
         yv=xr.DataArray(ds_sub_stag.y.values, dims='y'),
         zw_3d=xr.DataArray(ds_sub_stag.zu_3d.values, dims='zu_3d')
     )
-    
+
     # Extract vortex field at current timestep
     ds_pyörre_sub = ds_pyörre.squeeze().sel(
         x=slice(x_min, x_max), y=slice(y_min, y_max), zu_3d=slice(z_min, z_max)
     )
-    
+
     # Compute center position and velocity of current vortex
     xk0, xma0, xmi0, vk0 = sijainti_ja_nopeus(dsi_sub, ds_pyörre_sub, i_pyörre)
-    
+
     # Back-advect by half timestep to get predicted position at previous timestep
     # xk1 = predicted center, xma1/xmi1 = predicted bounding box
     xk1 = xk0 - 0.5*vk0*dt
@@ -492,35 +495,35 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
     # ========================================================================
     # STEP 2: CANDIDATE SEARCH & MATCHING - Find best matching vortex
     # ========================================================================
-    
+
     # Expand search region around predicted vortex position by one vortex size
     # This accounts for vortex growth/shrinkage and provides safety margin
-    ds_alue = ds_palm.isel(time=(aika-1)).sel(
+    ds_alue = ds_palm.isel(time=aika-1).sel(
         x=slice(xmi1[0]-xd[0],xma1[0]+xd[0]),xu=slice(xmi1[0]-xd[0],xma1[0]+xd[0]),
         y=slice(xmi1[1]-xd[1],xma1[1]+xd[1]),yv=slice(xmi1[1]-xd[1],xma1[1]+xd[1]),
         zu_3d=slice(xmi1[2]-xd[2],xma1[2]+xd[2]),zw_3d=slice(xmi1[2]-xd[2],xma1[2]+xd[2])
     ).compute()
-    
+
     # Check that search region has sufficient points
     failed = [d for d in ('x', 'xu', 'y', 'yv', 'zu_3d', 'zw_3d') if ds_alue.sizes.get(d, 0) < 2]
     if failed:
         return _reuna_suunta(ds_palm, failed, xk1)
-    
+
     # Identify vortices in the expanded search region using Q-criterion
     QD = Q(ds_alue).drop_vars(['xu','yv','zw_3d'])
     Pnk, _ = label(xr.where(QD>Qa,1,0))  # Label connected components
     Pn, Pl = harvennus(Pnk, max(1,int(Q_koko)))  # Filter by size
-    
+
     # Create xarray DataArray for vortex field
     ds_pyörre2 = xr.DataArray(Pn,coords=QD.coords,dims=QD.dims).rename('pyörre').expand_dims('time')
-    
+
     # Interpolate velocity components to cell centers for property calculations
     ds_interpoloitup = xr.Dataset({v: ds_alue[v].reset_coords(drop=True) for v in ['u', 'v', 'w']}).interp(
         xu=xr.DataArray(ds_alue.x.values, dims='x'),
         yv=xr.DataArray(ds_alue.y.values, dims='y'),
         zw_3d=xr.DataArray(ds_alue.zu_3d.values, dims='zu_3d')
     )
-    
+
     # Extract grid information
     x_vals    = QD.coords['x'].values
     y_vals    = QD.coords['y'].values
@@ -532,7 +535,7 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
     v_cc      = ds_interpoloitup['v'].values
     w_cc      = ds_interpoloitup['w'].values
     pn_sq     = ds_pyörre2.squeeze().values
-    
+
     # Candidate distance calculation:
     # For each vortex in previous timestep, forward-advect it by dt/2
     # to get the expected position at current timestep (xk2).
@@ -557,7 +560,7 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
         # ================================================================
         # CANDIDATE SCORING AND SELECTION
         # ================================================================
-        
+
         # Calculate geometric and physical properties for each top candidate
         kand_omn = []
         for _, ik in lahimmat:
@@ -572,7 +575,7 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
 
         def _suhde(val, ref):
             '''Computes relative deviation: |val - ref| / |ref|.
-            
+
             Returns NaN if reference is zero or NaN (undefined relative deviation).
             This is used to score property similarity between candidates and reference.
             '''
@@ -636,10 +639,9 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
         # Return vortex field with matched vortex at previous timestep
         return ds_pyörre3
 
-    else:
-        # No candidates found (search region is empty or no vortices identified)
-        # Tracking stops
-        return None
+    # No candidates found (search region is empty or no vortices identified).
+    # Tracking stops.
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -647,6 +649,8 @@ def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_
 # ---------------------------------------------------------------------------
 
 class Ominaisuus(NamedTuple):
+    """Describe one vortex property and its presentation metadata."""
+
     avain:         str              # result dict key, e.g. 'tilavuus'
     funktio:       Callable         # (konteksti: dict) -> float; None for post-hoc quantities
     teema:         str              # theme for output file grouping, e.g. 'geometria'
@@ -680,18 +684,18 @@ class Ominaisuus(NamedTuple):
 
 def laske_tilavuus(konteksti: dict) -> float:
     '''Calculates vortex volume by summing voxel volumes.
-    
+
     This function computes the total volume occupied by the vortex by counting
     all grid points that belong to the vortex (maski=True) and multiplying by
     the cell volume. Grid spacing can be non-uniform in the vertical direction.
-    
+
     Algorithm:
       1. For each horizontal layer (z-level), count grid points in vortex
       2. Compute vertical spacing (dz) for each layer
       3. Sum: volume = dx * dy * sum(counts_per_layer * dz_per_layer)
-    
+
     Uses: 'maski' (bool mask), 'dx' (float), 'dy' (float), 'zu' (1D array)
-    
+
     Returns:
         float: Vortex volume in m³
     '''
@@ -704,45 +708,45 @@ def laske_tilavuus(konteksti: dict) -> float:
     # For the last level, use the spacing of the previous interval
     diffs = np.diff(zu)
     dz_full = np.append(diffs, diffs[-1])
-    
+
     # Count grid points in vortex at each height level
     counts_per_layer = np.sum(maski, axis=(1, 2)).astype(float)
-    
+
     # Volume = horizontal cell area × vertical spacing × count per level
     return float(dx * dy * np.dot(counts_per_layer, dz_full))
 
 
 def _valmistele_luuranko(konteksti: dict) -> None:
     '''Prepares skeleton and distance transform data for length/thickness calculations.
-    
+
     This function computes and caches skeleton and distance-transform data for a vortex.
     Called once per vortex per timestep by laske_pyörteen_ominaisuudet before evaluating
     skeleton-based properties (length, thickness, curvature).
-    
+
     Algorithm:
       1. Extract vortex bounding box and crop to minimal size
       2. Resample mask to uniform vertical grid spacing (required for skeletonization)
       3. Compute 3D skeleton using morphological thinning
       4. Compute 3D Euclidean distance transform
       5. Order skeleton points along the vortex centerline (path-finding)
-    
+
     Output stored in konteksti['_luuranko']:
         None  — if vortex has < 3 grid points
         dict  — keys: 'maski_uniform' (resampled mask), 'dz_med' (median spacing),
                 'skel' (3D skeleton), 'edt' (distance transform),
                 'ordered_pts' (skeleton points ordered along centerline, or None if < 2 points)
-    
+
     Uses: 'maski', 'dx', 'dy', 'zu'
-    
+
     Note: Requires scikit-image library (skimage.morphology.skeletonize)
     '''
     from scipy.ndimage import distance_transform_edt, convolve
     try:
         from skimage.morphology import skeletonize
-    except ImportError:
+    except ImportError as exc:
         raise ImportError(
             'scikit-image puuttuu. Asenna se komennolla: sudo apt install python3-skimage'
-        )
+        ) from exc
 
     maski = konteksti['maski']
     dx    = konteksti['dx']
@@ -759,7 +763,7 @@ def _valmistele_luuranko(konteksti: dict) -> None:
     z0, z1 = int(z_idx_arr.min()), int(z_idx_arr.max()) + 1
     y0, y1 = int(y_idx_arr.min()), int(y_idx_arr.max()) + 1
     x0, x1 = int(x_idx_arr.min()), int(x_idx_arr.max()) + 1
-    
+
     # Crop mask and z-coordinates to vortex bounding box
     maski_crop = maski[z0:z1, y0:y1, x0:x1]
     zu_crop    = zu[z0:z1]
@@ -776,7 +780,7 @@ def _valmistele_luuranko(konteksti: dict) -> None:
     # Compute 3D skeleton (morphological centerline)
     skel = skeletonize(maski_uniform).astype(bool)
     skel_pts = np.argwhere(skel)  # Get (z, y, x) indices of skeleton points
-    
+
     # Compute 3D Euclidean distance transform from skeleton to boundary
     # sampling parameter accounts for non-unit grid spacing
     edt = distance_transform_edt(maski_uniform, sampling=(dz_med, dy, dx))
@@ -792,7 +796,7 @@ def _valmistele_luuranko(konteksti: dict) -> None:
     # ====== Order skeleton points along centerline (greedy nearest-neighbor) ======
     # Convert skeleton indices to physical coordinates
     pts_phys = skel_pts * np.array([dz_med, dy, dx], dtype=float)
-    
+
     # Determine skeleton topology: find endpoints (nodes with ≤ 2 neighbors)
     # This is used as starting point for path-following
     kern = np.ones((3, 3, 3), dtype=np.uint8)
@@ -825,13 +829,13 @@ def _valmistele_luuranko(konteksti: dict) -> None:
 
 def laske_pituus(konteksti: dict) -> float:
     '''Computes vortex centerline length using skeleton-based path.
-    
+
     The skeleton (morphological thinning) gives a 1-voxel-thick centerline.
     Skeleton points are ordered along a path from one endpoint to the other.
     Length is computed as the sum of distances between consecutive skeleton points.
-    
+
     Uses: 'maski', 'dx', 'dy', 'zu' (or pre-computed '_luuranko' cache)
-    
+
     Returns:
         float: Centerline length (m). Returns NaN if skeleton has < 2 points.
     '''
@@ -841,27 +845,27 @@ def laske_pituus(konteksti: dict) -> float:
     lr = konteksti['_luuranko']
     if lr is None:
         return float('nan')
-    
+
     ordered_pts = lr['ordered_pts']  # Skeleton points ordered along centerline
     if ordered_pts is None or len(ordered_pts) < 2:
         return float('nan')
-    
+
     # Sum distances between consecutive skeleton points
     return float(np.sum(np.linalg.norm(np.diff(ordered_pts, axis=0), axis=1)))
 
 
 def laske_paksuus(konteksti: dict) -> float:
     '''Computes mean vortex thickness (local radius) using distance transform.
-    
+
     The distance transform (EDT) gives the distance from each vortex point to
     the nearest boundary. The thickness is defined as twice the mean distance
     along the skeleton: thickness = 2 × mean(EDT at skeleton points).
-    
+
     This gives a robust estimate of the local vortex radius independent of
     specific geometry, useful for tracking and comparison.
-    
+
     Uses: 'maski', 'dx', 'dy', 'zu' (or pre-computed '_luuranko' cache)
-    
+
     Returns:
         float: Mean vortex thickness (m). Returns NaN if skeleton is empty.
     '''
@@ -871,7 +875,7 @@ def laske_paksuus(konteksti: dict) -> float:
     lr = konteksti['_luuranko']
     if lr is None:
         return float('nan')
-    
+
     # Extract distance transform values at skeleton points
     skel_edt = lr['edt'][lr['skel']]
     # Thickness = 2 × mean distance to boundary
@@ -880,17 +884,17 @@ def laske_paksuus(konteksti: dict) -> float:
 
 def laske_kaarevuus(konteksti: dict) -> float:
     '''Computes mean Menger curvature along skeleton centerline.
-    
+
     Menger curvature measures how much a curve deviates from being straight,
     computed at each skeleton point using three consecutive points.
     For three points A, B, C, curvature = 4 * area(ABC) / (|AB| * |BC| * |CA|).
-    
+
     The mean curvature provides a scalar measure of vortex winding/tortuosity:
     - Curvature ≈ 0: straight vortex filament
     - Curvature > 0: bent or spiral vortex
-    
+
     Uses: 'maski', 'dx', 'dy', 'zu' (or pre-computed '_luuranko' cache)
-    
+
     Returns:
         float: Mean Menger curvature (1/m). Returns NaN if skeleton has < 3 points.
     '''
@@ -900,32 +904,32 @@ def laske_kaarevuus(konteksti: dict) -> float:
     lr = konteksti['_luuranko']
     if lr is None:
         return float('nan')
-    
+
     ordered_pts = lr['ordered_pts']
     if ordered_pts is None or len(ordered_pts) < 3:
         return float('nan')
 
     nan = float('nan')
     kappas = []
-    
+
     # Compute Menger curvature at each interior skeleton point
     for i in range(1, len(ordered_pts) - 1):
         A = ordered_pts[i - 1]
         B = ordered_pts[i]
         C = ordered_pts[i + 1]
-        
+
         # Edge lengths of triangle ABC
         a = np.linalg.norm(C - B)  # |BC|
         b = np.linalg.norm(B - A)  # |AB|
         c = np.linalg.norm(C - A)  # |AC|
         denom = a * b * c
-        
+
         if denom > 0:
             # Area of triangle using cross product: Area = 0.5 * ||AC × AB||
             area = 0.5 * np.linalg.norm(np.cross(C - A, B - A))
             # Menger curvature = 4 * Area / (product of side lengths)
             kappas.append(4.0 * area / denom)
-    
+
     return float(np.mean(kappas)) if kappas else nan
 
 

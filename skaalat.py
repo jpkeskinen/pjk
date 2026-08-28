@@ -6,6 +6,8 @@
 # Jukka-Pekka Keskinen
 # 2025–2026
 
+"""Calculate boundary-layer height and velocity scales."""
+
 import numpy as np
 
 
@@ -24,11 +26,11 @@ def wt(dspr, aika=-1, zii=None):
     '''
 
     if zii is None:
-        zi, zii = zi(dspr, aika=aika)
+        zi_value, zii = zi(dspr, aika=aika)
     else:
-        zi = zi(dspr, aika=aika)[0]
+        zi_value = zi(dspr, aika=aika)[0]
 
-    return np.cbrt(zi*dspr['wtheta'].isel(
+    return np.cbrt(zi_value*dspr['wtheta'].isel(
         {'time':aika,'zwtheta':zii}).data*9.81/dspr['theta'].isel(
             time=aika,ztheta=zii).data)
 
@@ -37,8 +39,6 @@ def ut(dspr, aika=-1, zii=None):
     '''Laskee Palmin profiilidatasta u_*:n eli kitkanopeuden.'''
 
     if zii is None:
-        zi, zii = zi(dspr, aika=aika)
-    else:
-        zi = zi(dspr, aika=aika)[0]
+        _, zii = zi(dspr, aika=aika)
 
     return np.sqrt(-dspr['wu'].isel({'time':aika,'zwtheta':zii}).data)

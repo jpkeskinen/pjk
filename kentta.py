@@ -5,7 +5,8 @@
 # Jukka-Pekka Keskinen
 # 2025–2026
 
-import numpy as np
+"""Calculate field diagnostics from PALM simulation data."""
+
 import xarray as xr
 
 
@@ -19,9 +20,18 @@ def vorticity(ds, verbose=False):
     if verbose:
         print('Lasketaan pyörteisyystensorin komponentit.')
 
-    omega_1 = ds['w'].differentiate('y').interp(zw_3d=ds.zu_3d) - ds['v'].differentiate('zu_3d').interp(yv=ds.y)
-    omega_2 = ds['u'].differentiate('zu_3d').interp(xu=ds.x) - ds['w'].differentiate('x').interp(zw_3d=ds.zu_3d)
-    omega_3 = ds['v'].differentiate('x').interp(yv=ds.y) - ds['u'].differentiate('y').interp(xu=ds.x)
+    omega_1 = (
+        ds['w'].differentiate('y').interp(zw_3d=ds.zu_3d)
+        - ds['v'].differentiate('zu_3d').interp(yv=ds.y)
+    )
+    omega_2 = (
+        ds['u'].differentiate('zu_3d').interp(xu=ds.x)
+        - ds['w'].differentiate('x').interp(zw_3d=ds.zu_3d)
+    )
+    omega_3 = (
+        ds['v'].differentiate('x').interp(yv=ds.y)
+        - ds['u'].differentiate('y').interp(xu=ds.x)
+    )
 
     return xr.Dataset({'omega_1': omega_1, 'omega_2': omega_2, 'omega_3': omega_3})
 

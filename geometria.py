@@ -5,9 +5,12 @@
 # Jukka-Pekka Keskinen
 # 2025–2026
 
+"""Create terrain and leaf-area-density masks for PALM datasets."""
+
+from datetime import datetime
+
 import numpy as np
 import xarray as xr
-from datetime import datetime
 
 
 def topo3d(dspids, dsdata, tinimi=None):
