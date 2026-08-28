@@ -371,7 +371,10 @@ def _reuna_suunta(ds_palm, failed_dims, pos):
     return ''.join(kirjaimet)
 
 
-def etsi_edellinen(ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5, Q_koko=100, N_kandidaatit=10, kandidaatit_out=None, painot=(1.0, 1.0, 1.0, 1.0)):
+def etsi_edellinen(
+        ds_palm, ds_pyörre, i_pyörre, aika, debug=False, Qa=0.5,
+        Q_koko=100, N_kandidaatit=10, kandidaatit_out=None,
+        painot=(1.0, 1.0, 1.0, 1.0)):
     '''Tracks a vortex backward in time to find its identity in the previous timestep.
 
     This function implements a two-step prediction-and-matching algorithm to solve

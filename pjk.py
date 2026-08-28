@@ -142,7 +142,6 @@ def _ratkaise_tiedostot(pids_tiedosto, data_tiedosto, nest):
               help='Tulostiedoston nimi')
 def topo3d_komento(pids_tiedosto, data_tiedosto, nest, tinimi):
     """Luo topografiamaskin PIDS_STATIC- ja 3D-DATA-tiedostojen pohjalta."""
-    import xarray as xr
     pids_tiedosto, data_tiedosto = _ratkaise_tiedostot(pids_tiedosto, data_tiedosto, nest)
     print('Luodaan topografiamaski.')
     print(f'  PIDS-tiedosto: {pids_tiedosto}')
@@ -163,7 +162,6 @@ def topo3d_komento(pids_tiedosto, data_tiedosto, nest, tinimi):
               help='Tulostiedoston nimi')
 def lad3d_komento(pids_tiedosto, data_tiedosto, nest, ladnimi):
     """Luo LAD-maskin PIDS_STATIC- ja 3D-DATA-tiedostojen pohjalta."""
-    import xarray as xr
     pids_tiedosto, data_tiedosto = _ratkaise_tiedostot(pids_tiedosto, data_tiedosto, nest)
     print('Luodaan LAD-maski.')
     print(f'  PIDS-tiedosto: {pids_tiedosto}')
@@ -241,12 +239,15 @@ def pyörteet_radat_komento(tiedosto, Qa, Qk, pyörre_sija, debug, alue, output,
     - Qk: Minimum vortex size; excludes noise/small structures
     - -w: Weighting for candidate matching (distance, volume, energy, vorticity)
     """
-    import os, xarray as xr, numpy as np
+    import os
     from scipy.ndimage import label
 
     # Validate option combinations
     if ominaisuudet and alue is not None and pyörre_sija is None:
-        raise click.UsageError('--ominaisuudet toimii vain yksittäisen pyörteen tilassa (ilman --alue tai --alue -p yhdistelmällä).')
+        raise click.UsageError(
+            '--ominaisuudet toimii vain yksittäisen pyörteen tilassa '
+            '(ilman --alue tai --alue -p yhdistelmällä).'
+        )
 
     # Print operation mode summary
     print('Tunnistetaan pyörteet ja seurataan ratoja ajassa taaksepäin.')
