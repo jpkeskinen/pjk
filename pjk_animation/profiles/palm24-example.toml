@@ -1,0 +1,84 @@
+# Example only: review every path, grid, scene and request before planning.
+schema = 1
+adapter = "palm24-masked-two-scalar"
+
+# Optional: replace the complete runtime_parameters block with a reviewed
+# template. Otherwise put @DURATION@ and @INTERVAL@ in the PARIN mask setup.
+# Optional [[edits.parin]] / [[edits.envpar]] tables contain exact before/after
+# strings. No physics or source edits are applied by default.
+
+[case]
+parin = "/scratch/project_0000000/CASE/PARIN"
+envpar = "/scratch/project_0000000/CASE/ENVPAR"
+precursor = "/scratch/project_0000000/CASE/BINOUT"
+executable = "/projappl/project_0000000/CASE/palm"
+static = "/projappl/project_0000000/CASE/PIDS_STATIC"
+
+[site]
+account = "project_0000000"
+control_module = "python-data/3.12-31.03"
+palm_modules = ["gcc/15.2.0", "ucx/1.20.0", "openmpi/5.0.10", "parallel-netcdf/1.14.1", "netcdf-c/4.9.3", "netcdf-fortran/4.6.2", "hdf5/1.14.6", "fftw/3.3.10"]
+render_modules = ["gcc/15.2.0", "ucx/1.20.0", "openmpi/5.0.10", "paraview/6.0.1"]
+encode_modules = ["gcc/15.2.0", "ffmpeg/7.1"]
+
+[sampling]
+seconds = 30
+pilot_seconds = 10
+interval = 1.0
+shape_upper = [32, 32, 32]
+native_region = [[0.5, 15.5], [0.5, 15.5], [0.5, 15.5]]
+
+[limits]
+cpu_bu = 100
+storage_bytes = 2000000000
+overhead_bytes = 100000000
+
+[scene]
+camera_position = [-20, -40, 35]
+camera_focal_point = [15, 15, 0]
+parallel_scale = 35
+scale_start = [5, 5, 0]
+thresholds = [0.01, 0.05, 0.2]
+static_xy_offset_metres = [0.0, 0.0]
+s1_label = "species 1"
+s2_label = "species 2"
+
+[resources.pilot]
+partition = "test"
+nodes = 1
+ranks = 4
+cpus = 1
+memory_gib = 8
+minutes = 10
+
+[resources.palm]
+partition = "small"
+nodes = 1
+ranks = 4
+cpus = 1
+memory_gib = 8
+minutes = 20
+
+[resources.pilot_review]
+partition = "test"
+nodes = 1
+ranks = 1
+cpus = 4
+memory_gib = 8
+minutes = 10
+
+[resources.render]
+partition = "small"
+nodes = 1
+ranks = 1
+cpus = 4
+memory_gib = 8
+minutes = 20
+
+[resources.encode]
+partition = "small"
+nodes = 1
+ranks = 1
+cpus = 2
+memory_gib = 4
+minutes = 10

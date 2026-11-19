@@ -15,11 +15,15 @@ from kentta import Q
 from geometria import topo3d, lad3d
 import pyörteet as pr
 import pjk_rata as rata
+from pjk_animation.commands import animation
 
 
 @click.group()
 def cli():
     """PJK – PALM-tulosten jälkikäsittelykirjasto."""
+
+
+cli.add_command(animation)
 
 
 def _ratkaise_tiedostot(pids_tiedosto, data_tiedosto, nest):

@@ -8,6 +8,7 @@ Yksinkertainen python-kirjasto [PALM-mallin](https://palm.muk.uni-hannover.de/) 
 - **Kentät** – Q-kriteerin ja Reynoldsin jännitystermien kuljetustermien laskenta
 - **Rajakerroskaalat** – inversiokorkeuden (*zᵢ*), konvektiivisen nopeusskalan (*w\**) ja kitkanopeuden (*u\**) laskenta
 - **Pyörretunnistus ja -seuranta** – Q-kriteerin mukainen pyörretunnistus, koko suodatus, taaksepäin aikaan etenevä ratajäljitys sekä geometristen ominaisuuksien analyysi
+- **Animaatiot** – PALM 24.04:n `kc_s1`- ja `kc_s2`-skalaarien visualisointi Roihulla: pilotti, tuotantoajo, renderöinti ja MP4-videon tarkistus
 
 ## Asennus
 
@@ -34,6 +35,7 @@ python pjk.py [KOMENTO] [ASETUKSET]
 | `pyörteet-radat` | Tunnistaa pyörteet Q-kriteerillä ja jäljittää radat taaksepäin ajassa |
 | `pyörteet-lkm` | Laskee ja piirtää pyörteiden lukumäärän Q-kynnyksen funktiona |
 | `pyörteet-nopeudet` | Laskee ja piirtää histogrammit pyörteiden vaaka- ja pystynopeuksista |
+| `animation` | Suunnittelee ja hallitsee Roihun animaatioajoja sekä tarkistaa valmiit videot |
 
 #### Esimerkkejä
 
@@ -47,6 +49,19 @@ python pjk.py pyörteet-radat data.nc --alue x0 x1 y0 y1
 # Pyörteiden lukumäärä Q-arvon funktiona
 python pjk.py pyörteet-lkm data.nc
 ```
+
+#### Animaatiot
+
+```bash
+python3 pjk.py animation --help
+python3 pjk.py animation plan "$RUN" --profile "$PROFILE"
+```
+
+`plan` kirjoittaa tarkistettavan suunnitelman, mutta ei lähetä Slurm-töitä.
+Työn lähetys ja jatkaminen vaativat suunnitelman hyväksyntätunnisteen.
+Katso [Roihu-ohjeesta](pjk_animation/README.md) profiilin valmistelu, pilotin
+tarkistus, olemassa olevan NetCDF-tiedoston renderöinti ja videon tarkistus.
+Animaatiotyönkulku ei vielä lue PJK:n pyörreseurannan tuloksia.
 
 ### Python-rajapinta
 
